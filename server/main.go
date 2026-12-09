@@ -51,11 +51,16 @@ func main() {
 	usersHooks := hooks.NewUsersHooks(cfg.DisableRegister)
 	usersHooks.Register(app)
 
+	recurringHooks := hooks.NewRecurringHooks()
+	recurringHooks.Register(app)
+
 	versionRoutes := routes.NewVersionRoutes(version, commit, date)
+	recurringRoutes := routes.NewRecurringRoutes()
 
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
 		log.Printf("personal-subscription-record server version %s (commit %s, built %s)\n", version, commit, date)
 		versionRoutes.Register(se)
+		recurringRoutes.Register(se)
 		return se.Next()
 	})
 
