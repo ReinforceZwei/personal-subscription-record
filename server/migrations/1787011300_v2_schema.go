@@ -207,7 +207,7 @@ func init() {
 			},
 			&core.SelectField{
 				Name:      "colorMode",
-				Values:    []string{"light", "dark"},
+				Values:    []string{"light", "dark", "system"},
 				MaxSelect: 1,
 				Required:  true,
 			},
@@ -329,8 +329,10 @@ func init() {
 				Required:  true,
 			},
 			&core.NumberField{
-				Name:    "amount",
-				OnlyInt: true,
+				Name:     "amount",
+				OnlyInt:  true,
+				Required: false,
+				Min:      types.Pointer(0.0),
 			},
 			&core.TextField{
 				Name: "currency",
@@ -449,7 +451,8 @@ func init() {
 			&core.NumberField{
 				Name:     "amount",
 				OnlyInt:  true,
-				Required: true,
+				Required: false,
+				Min:      types.Pointer(0.0),
 			},
 			&core.TextField{
 				Name:     "currency",

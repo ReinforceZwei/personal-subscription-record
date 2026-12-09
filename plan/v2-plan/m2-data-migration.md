@@ -33,8 +33,8 @@ Verified against `server/migrations/1787011200_import_collections_snapshot.go`.
 | v1 field           | v2 field    | Notes                                                                 |
 | ------------------ | ----------- | --------------------------------------------------------------------- |
 | `owned_by`         | `userId`    | Relation to `users`                                                   |
-| `color_mode`       | `colorMode` | `"light"` / `"dark"` (default `"light"` if empty)                     |
-| `fav_currency`     | —           | Used during M2 to determine user's default account/budget currency    |
+| `color_mode`       | `colorMode` | `"light"` / `"dark"` / `"system"` (default `"light"` if empty or unrecognized) |
+| `fav_currency`     | —           | Used during M2 to determine user's default account/budget currency (defaults to `"HKD"` if empty/null) |
 | `budget_per_month` | —           | Optional: if `> 0`, can seed an all-categories `budgets` row          |
 | `default_page`     | —           | Frontend preference; deferred to M3 client design                     |
 
@@ -102,9 +102,9 @@ Replaces the dropped `spentRecordNames` view. Distinct `(owned_by, name)` pairs 
 | `id`          | `id`                 | Preserved                                                  |
 | `owned_by`    | `userId`             | Relation to `users`                                        |
 | —             | `type`               | `"expense"`                                                |
-| `price`       | `amount`             | `minorUnits(price, currency)`                              |
+| `price`       | `amount`             | `minorUnits(price, currency)` (`0` is allowed: `Required: false, Min: 0`) |
 | —             | `currency`           | Account's `currency`                                       |
-| `payment`     | `accountId`          | Mapped `accounts` ID                                       |
+| `payment`     | `accountId`          | Mapped `accounts` ID (empty/missing falls back to user's first enabled account, or creates `"Default / Legacy"`) |
 | —             | `accountAmount`      | `0` / empty (same currency as account)                     |
 | `created`     | `date`               | Copied to editable `date` field                            |
 | `type`        | `categoryId`         | Mapped `categories` ID                                     |
@@ -149,12 +149,12 @@ Replaces the dropped `spentRecordNames` view. Distinct `(owned_by, name)` pairs 
 | —                    | `type`                   | `"expense"`                                                                             |
 | `price`              | `amount`                 | `minorUnits(price, currency)`                                                           |
 | —                    | `currency`               | Account's `currency` (or user default if unset)                                         |
-| `payment`            | `accountId`              | Mapped `accounts` ID                                                                    |
+| `payment`            | `accountId`              | Mapped `accounts` ID (empty/missing falls back to user's first enabled account, or creates `"Default / Legacy"`) |
 | —                    | `categoryId`             | Fallback category per user (v1 `subscriptionPlans` has no `type` field; e.g. create/find `"Subscriptions"` or first enabled category) |
 | `name`               | `payeeId`                | Matched `payees` ID if present, else empty                                              |
 | —                    | `tagIds`                 | `[]`                                                                                    |
-| `renew_period_month` | `rrule`                  | RFC 5545 string derived from `renew_period_month` (e.g. `1` → `FREQ=MONTHLY`, `12` → `FREQ=YEARLY`, `N` → `FREQ=MONTHLY;INTERVAL=N`) |
-| `start_date`, `end_date` | `nextDueDate`        | Computed by advancing `rrule` from `start_date` to next occurrence `>=` migration date  |
+| `renew_period_month` | `rrule`                  | RFC 5545 string derived from `renew_period_month` (e.g. `1` → `FREQ=MONTHLY`, `12` → `FREQ=YEARLY`, `24` → `FREQ=MONTHLY;INTERVAL=24`, `N` → `FREQ=MONTHLY;INTERVAL=N`) |
+| `start_date`, `created` | `nextDueDate`         | Computed by advancing `rrule` from `start_date` (or `created` if `start_date` is empty) to next occurrence `>=` migration date |
 | —                    | `autoCreate`             | `false` (safe default: surface as reminder until user opts in)                          |
 | —                    | `remindBefore`           | `0`                                                                                     |
 | `active`             | `enabled`                |                                                                                         |

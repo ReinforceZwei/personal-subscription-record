@@ -106,7 +106,7 @@ func migrateV1ToV2(app core.App) error {
 			if c, ok := userCurrency[userId]; ok && c != "" {
 				return c
 			}
-			return "USD"
+			return "HKD"
 		}
 
 		// 1. v1_userSettings -> userSettings (+ optional all-categories budget)
@@ -123,12 +123,12 @@ func migrateV1ToV2(app core.App) error {
 
 				favCur := parseFavCurrency(rec.Get("fav_currency"))
 				if favCur == "" {
-					favCur = "USD"
+					favCur = "HKD"
 				}
 				userCurrency[userId] = favCur
 
 				colorMode := rec.GetString("color_mode")
-				if colorMode != "light" && colorMode != "dark" {
+				if colorMode != "light" && colorMode != "dark" && colorMode != "system" {
 					colorMode = "light"
 				}
 
@@ -162,7 +162,8 @@ func migrateV1ToV2(app core.App) error {
 		// 2. v1_paymentMethods -> accounts
 		accountCurrency := make(map[string]string)
 		accountExists := make(map[string]bool)
-		firstAccountByUser := make(map[string]string)
+		firstEnabledAccountByUser := make(map[string]string)
+		firstAnyAccountByUser := make(map[string]string)
 		if v1PaymentMethods, err := txApp.FindCollectionByNameOrId("v1_paymentMethods"); err == nil {
 			records, err := txApp.FindAllRecords(v1PaymentMethods)
 			if err != nil {
@@ -190,12 +191,37 @@ func migrateV1ToV2(app core.App) error {
 
 				accountCurrency[rec.Id] = cur
 				accountExists[rec.Id] = true
-				if firstAccountByUser[userId] == "" && rec.GetBool("enabled") {
-					firstAccountByUser[userId] = rec.Id
-				} else if firstAccountByUser[userId] == "" {
-					firstAccountByUser[userId] = rec.Id
+				if rec.GetBool("enabled") && firstEnabledAccountByUser[userId] == "" {
+					firstEnabledAccountByUser[userId] = rec.Id
+				}
+				if firstAnyAccountByUser[userId] == "" {
+					firstAnyAccountByUser[userId] = rec.Id
 				}
 			}
+		}
+
+		getOrCreateFallbackAccount := func(userId string) (string, error) {
+			if id := firstEnabledAccountByUser[userId]; id != "" {
+				return id, nil
+			}
+			if id := firstAnyAccountByUser[userId]; id != "" {
+				return id, nil
+			}
+			cur := getUserCurrency(userId)
+			accRec := core.NewRecord(accountsCol)
+			accRec.Set("userId", userId)
+			accRec.Set("name", "Default / Legacy")
+			accRec.Set("description", "")
+			accRec.Set("currency", cur)
+			accRec.Set("enabled", true)
+			if err := txApp.Save(accRec); err != nil {
+				return "", err
+			}
+			accountCurrency[accRec.Id] = cur
+			accountExists[accRec.Id] = true
+			firstEnabledAccountByUser[userId] = accRec.Id
+			firstAnyAccountByUser[userId] = accRec.Id
+			return accRec.Id, nil
 		}
 
 		// 3. v1_spentTypes -> categories (+ budgets when budget_per_month > 0)
@@ -291,9 +317,16 @@ func migrateV1ToV2(app core.App) error {
 			// 5. v1_spentRecords -> transactions
 			for _, rec := range records {
 				userId := rec.GetString("owned_by")
-				accountId := rec.GetString("payment")
-				if userId == "" || !accountExists[accountId] {
+				if userId == "" {
 					continue
+				}
+				accountId := rec.GetString("payment")
+				if !accountExists[accountId] {
+					var err error
+					accountId, err = getOrCreateFallbackAccount(userId)
+					if err != nil {
+						return err
+					}
 				}
 
 				cur := accountCurrency[accountId]
@@ -421,10 +454,11 @@ func migrateV1ToV2(app core.App) error {
 
 				accountId := rec.GetString("payment")
 				if !accountExists[accountId] {
-					accountId = firstAccountByUser[userId]
-				}
-				if accountId == "" {
-					continue
+					var err error
+					accountId, err = getOrCreateFallbackAccount(userId)
+					if err != nil {
+						return err
+					}
 				}
 
 				cur := accountCurrency[accountId]
@@ -461,7 +495,7 @@ func migrateV1ToV2(app core.App) error {
 					months = 1
 				}
 				rrule := buildMonthlyRRule(months)
-				nextDue := computeNextDueDate(rec.GetDateTime("start_date"), months, now)
+				nextDue := computeNextDueDate(rec.GetDateTime("start_date"), rec.GetDateTime("created"), months, now)
 
 				rpRec := core.NewRecord(recurringPlansCol)
 				rpRec.Id = rec.Id
@@ -577,13 +611,17 @@ func buildMonthlyRRule(months int) string {
 	return fmt.Sprintf("FREQ=MONTHLY;INTERVAL=%d", months)
 }
 
-func computeNextDueDate(startDate types.DateTime, months int, now time.Time) types.DateTime {
+func computeNextDueDate(startDate types.DateTime, created types.DateTime, months int, now time.Time) types.DateTime {
 	todayMidnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	if startDate.IsZero() {
+	anchor := startDate
+	if anchor.IsZero() {
+		anchor = created
+	}
+	if anchor.IsZero() {
 		dt, _ := types.ParseDateTime(todayMidnight)
 		return dt
 	}
-	start := startDate.Time().UTC()
+	start := anchor.Time().UTC()
 	candidate := start
 	for step := 1; candidate.Before(todayMidnight); step++ {
 		candidate = start.AddDate(0, step*months, 0)

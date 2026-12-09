@@ -170,8 +170,8 @@ Generalized from existing `subscriptionPlans`: a **generator of transactions** f
 
 | Field     | Data Type         | Required | Description         |
 | --------- | ----------------- | -------- | :------------------ |
-| userId    | relation -> users | Yes      |                     |
-| colorMode | light / dark      | Yes      | frontend color mode |
+| userId    | relation -> users     | Yes      |                     |
+| colorMode | light / dark / system | Yes      | frontend color mode |
 
 _Some field from existing collection is not listed, they are frontend preference and to be added during new client design phase._
 

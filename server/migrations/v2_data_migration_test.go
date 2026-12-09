@@ -480,3 +480,282 @@ func TestV2DataMigrationSeeded(t *testing.T) {
 		t.Errorf("expected 2 payees after idempotent re-run, got %d", count)
 	}
 }
+
+func TestV2DataMigrationRealDataEdgeCases(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatalf("failed to create test app: %v", err)
+	}
+	defer app.Cleanup()
+
+	usersCol, err := app.FindCollectionByNameOrId("users")
+	if err != nil {
+		t.Fatalf("users collection not found: %v", err)
+	}
+
+	// User A: has an enabled paymentMethod, color_mode="system", empty fav_currency -> "HKD"
+	uA := core.NewRecord(usersCol)
+	uA.Set("email", "ua@example.com")
+	uA.Set("username", "user_a")
+	uA.SetPassword("password123")
+	if err := app.Save(uA); err != nil {
+		t.Fatalf("failed to save uA: %v", err)
+	}
+
+	// User B: has NO paymentMethods, no userSettings -> fallback "HKD" and "Default / Legacy" account
+	uB := core.NewRecord(usersCol)
+	uB.Set("email", "ub@example.com")
+	uB.Set("username", "user_b")
+	uB.SetPassword("password123")
+	if err := app.Save(uB); err != nil {
+		t.Fatalf("failed to save uB: %v", err)
+	}
+
+	v1UserSettings := core.NewBaseCollection("v1_userSettings")
+	v1UserSettings.Fields.Add(
+		&core.RelationField{Name: "owned_by", CollectionId: usersCol.Id, MaxSelect: 1, Required: true},
+		&core.TextField{Name: "default_page"},
+		&core.TextField{Name: "color_mode"},
+		&core.NumberField{Name: "budget_per_month"},
+		&core.JSONField{Name: "fav_currency"},
+	)
+	if err := app.Save(v1UserSettings); err != nil {
+		t.Fatalf("failed to create v1_userSettings: %v", err)
+	}
+
+	v1PaymentMethods := core.NewBaseCollection("v1_paymentMethods")
+	v1PaymentMethods.Fields.Add(
+		&core.TextField{Name: "name", Required: true},
+		&core.RelationField{Name: "owned_by", CollectionId: usersCol.Id, MaxSelect: 1, Required: true},
+		&core.TextField{Name: "color"},
+		&core.TextField{Name: "icon"},
+		&core.BoolField{Name: "enabled"},
+		&core.NumberField{Name: "weight"},
+	)
+	if err := app.Save(v1PaymentMethods); err != nil {
+		t.Fatalf("failed to create v1_paymentMethods: %v", err)
+	}
+
+	v1SpentTypes := core.NewBaseCollection("v1_spentTypes")
+	v1SpentTypes.Fields.Add(
+		&core.TextField{Name: "name", Required: true},
+		&core.RelationField{Name: "owned_by", CollectionId: usersCol.Id, MaxSelect: 1},
+		&core.TextField{Name: "color"},
+		&core.TextField{Name: "icon"},
+		&core.BoolField{Name: "enabled"},
+		&core.NumberField{Name: "weight"},
+		&core.NumberField{Name: "budget_per_month"},
+		&core.RelationField{Name: "default_payment", CollectionId: v1PaymentMethods.Id, MaxSelect: 1},
+	)
+	if err := app.Save(v1SpentTypes); err != nil {
+		t.Fatalf("failed to create v1_spentTypes: %v", err)
+	}
+
+	v1SpentRecords := core.NewBaseCollection("v1_spentRecords")
+	v1SpentRecords.Fields.Add(
+		&core.TextField{Name: "name", Required: true},
+		&core.TextField{Name: "description"},
+		&core.NumberField{Name: "price"},
+		&core.RelationField{Name: "type", CollectionId: v1SpentTypes.Id, MaxSelect: 1},
+		&core.RelationField{Name: "payment", CollectionId: v1PaymentMethods.Id, MaxSelect: 1},
+		&core.RelationField{Name: "owned_by", CollectionId: usersCol.Id, MaxSelect: 1, Required: true},
+		&core.AutodateField{Name: "created", OnCreate: true},
+		&core.AutodateField{Name: "updated", OnCreate: true, OnUpdate: true},
+	)
+	if err := app.Save(v1SpentRecords); err != nil {
+		t.Fatalf("failed to create v1_spentRecords: %v", err)
+	}
+
+	v1SpentPresets := core.NewBaseCollection("v1_spentPresets")
+	v1SpentPresets.Fields.Add(
+		&core.TextField{Name: "name"},
+		&core.TextField{Name: "description"},
+		&core.NumberField{Name: "price"},
+		&core.RelationField{Name: "payment", CollectionId: v1PaymentMethods.Id, MaxSelect: 1},
+		&core.RelationField{Name: "type", CollectionId: v1SpentTypes.Id, MaxSelect: 1},
+		&core.NumberField{Name: "weight"},
+		&core.RelationField{Name: "owned_by", CollectionId: usersCol.Id, MaxSelect: 1},
+	)
+	if err := app.Save(v1SpentPresets); err != nil {
+		t.Fatalf("failed to create v1_spentPresets: %v", err)
+	}
+
+	v1SubPlans := core.NewBaseCollection("v1_subscriptionPlans")
+	v1SubPlans.Fields.Add(
+		&core.TextField{Name: "name", Required: true},
+		&core.TextField{Name: "description"},
+		&core.NumberField{Name: "price"},
+		&core.NumberField{Name: "renew_period_month"},
+		&core.BoolField{Name: "active"},
+		&core.DateField{Name: "start_date"},
+		&core.DateField{Name: "end_date"},
+		&core.RelationField{Name: "owned_by", CollectionId: usersCol.Id, MaxSelect: 1},
+		&core.RelationField{Name: "payment", CollectionId: v1PaymentMethods.Id, MaxSelect: 1},
+		&core.DateField{Name: "created"},
+	)
+	if err := app.Save(v1SubPlans); err != nil {
+		t.Fatalf("failed to create v1_subscriptionPlans: %v", err)
+	}
+
+	// Seed User A settings: color_mode="system", empty fav_currency
+	usA := core.NewRecord(v1UserSettings)
+	usA.Set("owned_by", uA.Id)
+	usA.Set("color_mode", "system")
+	usA.Set("fav_currency", "")
+	if err := app.Save(usA); err != nil {
+		t.Fatalf("failed to save usA: %v", err)
+	}
+
+	// User A has one disabled paymentMethod and one enabled paymentMethod
+	pmDisabled := core.NewRecord(v1PaymentMethods)
+	pmDisabled.Id = "pmdisabled00001"
+	pmDisabled.Set("owned_by", uA.Id)
+	pmDisabled.Set("name", "Old Card")
+	pmDisabled.Set("enabled", false)
+	if err := app.Save(pmDisabled); err != nil {
+		t.Fatalf("failed to save pmDisabled: %v", err)
+	}
+
+	pmEnabled := core.NewRecord(v1PaymentMethods)
+	pmEnabled.Id = "pmenabled000002"
+	pmEnabled.Set("owned_by", uA.Id)
+	pmEnabled.Set("name", "Octopus")
+	pmEnabled.Set("enabled", true)
+	if err := app.Save(pmEnabled); err != nil {
+		t.Fatalf("failed to save pmEnabled: %v", err)
+	}
+
+	// User A spentRecord with price = 0 and payment = ""
+	srZero := core.NewRecord(v1SpentRecords)
+	srZero.Id = "srzero000000001"
+	srZero.Set("owned_by", uA.Id)
+	srZero.Set("payment", "")
+	srZero.Set("name", "Free Sample")
+	srZero.Set("price", 0)
+	if err := app.Save(srZero); err != nil {
+		t.Fatalf("failed to save srZero: %v", err)
+	}
+
+	// User B spentRecord with payment = "" (and no accounts exist for User B)
+	srNoAcc := core.NewRecord(v1SpentRecords)
+	srNoAcc.Id = "srnoacc00000002"
+	srNoAcc.Set("owned_by", uB.Id)
+	srNoAcc.Set("payment", "")
+	srNoAcc.Set("name", "Cash Snack")
+	srNoAcc.Set("price", 15.5)
+	if err := app.Save(srNoAcc); err != nil {
+		t.Fatalf("failed to save srNoAcc: %v", err)
+	}
+
+	// User A subscriptionPlan with payment = "", renew_period_month = 24, empty start_date, created in the past
+	pastCreated := time.Date(2023, 3, 10, 0, 0, 0, 0, time.UTC)
+	sub24A := core.NewRecord(v1SubPlans)
+	sub24A.Id = "sub24a000000001"
+	sub24A.Set("owned_by", uA.Id)
+	sub24A.Set("payment", "")
+	sub24A.Set("name", "2-Year Domain")
+	sub24A.Set("price", 200)
+	sub24A.Set("renew_period_month", 24)
+	sub24A.Set("created", pastCreated)
+	sub24A.Set("active", true)
+	if err := app.Save(sub24A); err != nil {
+		t.Fatalf("failed to save sub24A: %v", err)
+	}
+
+	// User B subscriptionPlan with payment = "" (reuses "Default / Legacy" account)
+	subB := core.NewRecord(v1SubPlans)
+	subB.Id = "subb00000000002"
+	subB.Set("owned_by", uB.Id)
+	subB.Set("payment", "")
+	subB.Set("name", "Cloud Backup")
+	subB.Set("price", 10)
+	subB.Set("renew_period_month", 24)
+	subB.Set("created", pastCreated)
+	subB.Set("active", true)
+	if err := app.Save(subB); err != nil {
+		t.Fatalf("failed to save subB: %v", err)
+	}
+
+	if err := migrateV1ToV2(app); err != nil {
+		t.Fatalf("migrateV1ToV2 failed: %v", err)
+	}
+
+	// 1. Verify color_mode = "system"
+	usRecords, err := app.FindAllRecords("userSettings")
+	if err != nil || len(usRecords) != 1 {
+		t.Fatalf("expected 1 userSettings, got %d (err=%v)", len(usRecords), err)
+	}
+	if usRecords[0].GetString("colorMode") != "system" {
+		t.Errorf("expected colorMode=system, got %q", usRecords[0].GetString("colorMode"))
+	}
+
+	// 2. Verify empty fav_currency -> "HKD"
+	accEnabled, err := app.FindRecordById("accounts", pmEnabled.Id)
+	if err != nil {
+		t.Fatalf("expected account %s: %v", pmEnabled.Id, err)
+	}
+	if accEnabled.GetString("currency") != "HKD" {
+		t.Errorf("expected HKD for empty fav_currency, got %q", accEnabled.GetString("currency"))
+	}
+
+	// 3. Verify price=0 and payment="" fallback to first enabled account (pmEnabled) for User A
+	txZero, err := app.FindRecordById("transactions", srZero.Id)
+	if err != nil {
+		t.Fatalf("expected transaction %s: %v", srZero.Id, err)
+	}
+	if txZero.GetInt("amount") != 0 {
+		t.Errorf("expected amount=0, got %d", txZero.GetInt("amount"))
+	}
+	if txZero.GetString("accountId") != pmEnabled.Id {
+		t.Errorf("expected fallback accountId=%s (first enabled), got %q", pmEnabled.Id, txZero.GetString("accountId"))
+	}
+	if txZero.GetString("currency") != "HKD" {
+		t.Errorf("expected currency=HKD, got %q", txZero.GetString("currency"))
+	}
+
+	// 4. Verify User B created a single "Default / Legacy" account with HKD
+	uBAccounts, err := app.FindRecordsByFilter("accounts", "userId = {:uid}", "", 10, 0, map[string]any{"uid": uB.Id})
+	if err != nil || len(uBAccounts) != 1 {
+		t.Fatalf("expected 1 Default / Legacy account for uB, got %d (err=%v)", len(uBAccounts), err)
+	}
+	if uBAccounts[0].GetString("name") != "Default / Legacy" || uBAccounts[0].GetString("currency") != "HKD" {
+		t.Errorf("unexpected Default / Legacy account: name=%q cur=%q", uBAccounts[0].GetString("name"), uBAccounts[0].GetString("currency"))
+	}
+	txNoAcc, err := app.FindRecordById("transactions", srNoAcc.Id)
+	if err != nil {
+		t.Fatalf("expected transaction %s: %v", srNoAcc.Id, err)
+	}
+	if txNoAcc.GetString("accountId") != uBAccounts[0].Id {
+		t.Errorf("expected txNoAcc accountId=%s, got %q", uBAccounts[0].Id, txNoAcc.GetString("accountId"))
+	}
+
+	// 5. Verify renew_period_month = 24 and empty start_date anchored from created
+	now := time.Now().UTC()
+	todayMidnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+
+	rp24A, err := app.FindRecordById("recurringPlans", sub24A.Id)
+	if err != nil {
+		t.Fatalf("expected recurringPlan %s: %v", sub24A.Id, err)
+	}
+	if rp24A.GetString("rrule") != "FREQ=MONTHLY;INTERVAL=24" {
+		t.Errorf("expected rrule=FREQ=MONTHLY;INTERVAL=24, got %q", rp24A.GetString("rrule"))
+	}
+	if rp24A.GetString("accountId") != pmEnabled.Id {
+		t.Errorf("expected rp24A accountId=%s, got %q", pmEnabled.Id, rp24A.GetString("accountId"))
+	}
+	dueA := rp24A.GetDateTime("nextDueDate").Time().UTC()
+	if dueA.Before(todayMidnight) {
+		t.Errorf("expected rp24A nextDueDate %v >= today %v", dueA, todayMidnight)
+	}
+	if dueA.Day() != pastCreated.Day() || dueA.Month() != pastCreated.Month() {
+		t.Errorf("expected rp24A nextDueDate anchored to created (%v), got %v", pastCreated, dueA)
+	}
+
+	rpB, err := app.FindRecordById("recurringPlans", subB.Id)
+	if err != nil {
+		t.Fatalf("expected recurringPlan %s: %v", subB.Id, err)
+	}
+	if rpB.GetString("accountId") != uBAccounts[0].Id {
+		t.Errorf("expected rpB accountId=%s, got %q", uBAccounts[0].Id, rpB.GetString("accountId"))
+	}
+}
