@@ -54,6 +54,9 @@ func main() {
 	recurringHooks := hooks.NewRecurringHooks()
 	recurringHooks.Register(app)
 
+	transactionHooks := hooks.NewTransactionHooks()
+	transactionHooks.Register(app)
+
 	versionRoutes := routes.NewVersionRoutes(version, commit, date)
 	recurringRoutes := routes.NewRecurringRoutes()
 	analyticsRoutes := routes.NewAnalyticsRoutes()
