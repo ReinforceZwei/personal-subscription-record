@@ -3,7 +3,7 @@ package migrations
 import (
 	"testing"
 
-	"github.com/pocketbase/pocketbase/tests"
+	"ganigeorgiev.com/pocketbase/pocketbase/tests"
 )
 
 func TestV2SchemaFreshDB(t *testing.T) {

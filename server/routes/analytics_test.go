@@ -6,26 +6,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
-	"github.com/pocketbase/pocketbase/tools/types"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tests"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 
 	_ "github.com/ReinforceZwei/personal-subscription-record/server/migrations"
 	"github.com/ReinforceZwei/personal-subscription-record/server/routes"
 )
 
 type analyticsTestEnv struct {
-	app      *tests.TestApp
-	user1    *core.Record
-	user2    *core.Record
-	token1   string
-	accUSD   *core.Record
-	accTWD   *core.Record
-	catFood  *core.Record
-	catSal   *core.Record
-	tagTrip  *core.Record
-	payeeA   *core.Record
-	payeeB   *core.Record
+	app     *tests.TestApp
+	user1   *core.Record
+	user2   *core.Record
+	token1  string
+	accUSD  *core.Record
+	accTWD  *core.Record
+	catFood *core.Record
+	catSal  *core.Record
+	tagTrip *core.Record
+	payeeA  *core.Record
+	payeeB  *core.Record
 }
 
 func setupAnalyticsTestEnv(t testing.TB) *analyticsTestEnv {
