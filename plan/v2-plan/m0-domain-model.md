@@ -222,7 +222,7 @@ A JSON rule engine (arbitrary field conditions, negation, nested logic) is **del
 
 `period` + `startDate` is used instead of rrule: a budget is an evaluation window, not a recurring event.
 
-Progress is computed server-side (see §6): sum `accountAmount` of matching transactions in the current window. **Cross-currency budgets are an open question** — if matching transactions live in accounts of other currencies, either exclude them or convert at booking rate; decide at M1.
+Progress is computed server-side (see §6): sum `accountAmount` of matching transactions in the current window where `account.currency == budget.currency` (**Option A: Exclude** cross-currency accounts). Foreign spend on a home-currency account (e.g. JPY spend on a TWD card) still counts via its `accountAmount` snapshot; multi-currency FX conversion across accounts of different currencies is deferred post-v2 as an additive query-time layer.
 
 Rollover (unused budget carries to next window) is **out of scope for v2.0**.
 
