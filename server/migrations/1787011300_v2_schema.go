@@ -211,6 +211,9 @@ func init() {
 				MaxSelect: 1,
 				Required:  true,
 			},
+			&core.JSONField{
+				Name: "favCurrencies",
+			},
 		)
 		addTimestamps(userSettingsCol)
 		userSettingsCol.AddIndex("idx_userSettings_userId", true, "userId", "")

@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -338,6 +339,13 @@ func TestV2DataMigrationSeeded(t *testing.T) {
 	}
 	if usByUser[u2.Id].GetString("colorMode") != "light" {
 		t.Errorf("u2 colorMode: expected light, got %q", usByUser[u2.Id].GetString("colorMode"))
+	}
+	var u1Fav, u2Fav []string
+	if err := usByUser[u1.Id].UnmarshalJSONField("favCurrencies", &u1Fav); err != nil || !reflect.DeepEqual(u1Fav, []string{"USD"}) {
+		t.Errorf("u1 favCurrencies: expected [USD], got %v (err=%v)", u1Fav, err)
+	}
+	if err := usByUser[u2.Id].UnmarshalJSONField("favCurrencies", &u2Fav); err != nil || !reflect.DeepEqual(u2Fav, []string{"JPY"}) {
+		t.Errorf("u2 favCurrencies: expected [JPY], got %v (err=%v)", u2Fav, err)
 	}
 
 	// Verify accounts
@@ -687,6 +695,10 @@ func TestV2DataMigrationRealDataEdgeCases(t *testing.T) {
 	}
 	if usRecords[0].GetString("colorMode") != "system" {
 		t.Errorf("expected colorMode=system, got %q", usRecords[0].GetString("colorMode"))
+	}
+	var uAFav []string
+	if err := usRecords[0].UnmarshalJSONField("favCurrencies", &uAFav); err != nil || !reflect.DeepEqual(uAFav, []string{"HKD", "TWD", "JPY", "USD"}) {
+		t.Errorf("expected uA favCurrencies=[HKD TWD JPY USD], got %v (err=%v)", uAFav, err)
 	}
 
 	// 2. Verify empty fav_currency -> "HKD"

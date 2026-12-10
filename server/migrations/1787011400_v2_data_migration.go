@@ -121,9 +121,13 @@ func migrateV1ToV2(app core.App) error {
 					continue
 				}
 
-				favCur := parseFavCurrency(rec.Get("fav_currency"))
-				if favCur == "" {
+				favCurrencies := parseFavCurrencies(rec.Get("fav_currency"))
+				favCur := ""
+				if len(favCurrencies) > 0 {
+					favCur = favCurrencies[0]
+				} else {
 					favCur = "HKD"
+					favCurrencies = []string{"HKD", "TWD", "JPY", "USD"}
 				}
 				userCurrency[userId] = favCur
 
@@ -135,6 +139,7 @@ func migrateV1ToV2(app core.App) error {
 				newRec := core.NewRecord(userSettingsCol)
 				newRec.Set("userId", userId)
 				newRec.Set("colorMode", colorMode)
+				newRec.Set("favCurrencies", favCurrencies)
 				if err := txApp.Save(newRec); err != nil {
 					return err
 				}
@@ -528,55 +533,71 @@ func migrateV1ToV2(app core.App) error {
 	})
 }
 
-func parseFavCurrency(raw any) string {
+func parseFavCurrencies(raw any) []string {
 	if raw == nil {
-		return ""
+		return nil
 	}
+	var result []string
+	seen := make(map[string]bool)
+	add := func(code string) {
+		code = strings.ToUpper(strings.TrimSpace(code))
+		if code != "" && !seen[code] {
+			seen[code] = true
+			result = append(result, code)
+		}
+	}
+
 	switch v := raw.(type) {
 	case types.JSONRaw:
-		return parseFavCurrencyBytes(v)
+		return parseFavCurrenciesBytes(v)
 	case []byte:
-		return parseFavCurrencyBytes(v)
+		return parseFavCurrenciesBytes(v)
 	case string:
 		trimmed := strings.TrimSpace(v)
-		if trimmed == "" {
-			return ""
+		if trimmed == "" || trimmed == "null" {
+			return nil
 		}
 		if strings.HasPrefix(trimmed, `"`) || strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
-			if parsed := parseFavCurrencyBytes([]byte(trimmed)); parsed != "" {
+			if parsed := parseFavCurrenciesBytes([]byte(trimmed)); len(parsed) > 0 {
 				return parsed
 			}
 		}
-		return strings.ToUpper(trimmed)
+		add(trimmed)
 	case map[string]any:
 		for _, key := range []string{"code", "currency", "value", "id", "name"} {
 			if s, ok := v[key].(string); ok && strings.TrimSpace(s) != "" {
-				return strings.ToUpper(strings.TrimSpace(s))
+				add(s)
+				break
 			}
 		}
-		return ""
 	case []any:
 		for _, item := range v {
-			if s := parseFavCurrency(item); s != "" {
-				return s
+			for _, c := range parseFavCurrencies(item) {
+				add(c)
 			}
 		}
-		return ""
-	default:
-		return ""
 	}
+	return result
 }
 
-func parseFavCurrencyBytes(b []byte) string {
+func parseFavCurrenciesBytes(b []byte) []string {
 	trimmed := strings.TrimSpace(string(b))
 	if trimmed == "" || trimmed == "null" {
-		return ""
+		return nil
 	}
 	var decoded any
 	if err := json.Unmarshal([]byte(trimmed), &decoded); err == nil {
-		return parseFavCurrency(decoded)
+		return parseFavCurrencies(decoded)
 	}
-	return strings.ToUpper(trimmed)
+	return []string{strings.ToUpper(trimmed)}
+}
+
+func parseFavCurrency(raw any) string {
+	currencies := parseFavCurrencies(raw)
+	if len(currencies) > 0 {
+		return currencies[0]
+	}
+	return ""
 }
 
 func currencyExponent(currency string) int {

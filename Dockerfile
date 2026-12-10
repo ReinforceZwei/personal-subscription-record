@@ -8,17 +8,19 @@ ARG BUILD_DATE=unknown
 # Pinned to a fixed Node version so upstream tag updates don't bust the cache
 FROM --platform=$BUILDPLATFORM node:22-alpine AS client-builder
 
-WORKDIR /app
+WORKDIR /app/client
 
-COPY package.json package-lock.json ./
+COPY client/package.json client/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --prefer-offline --no-audit --no-fund
 
-COPY . .
+COPY client/ ./
 
 # ARG/ENV values that change on every commit must come *after* the dependency
 # layer, otherwise they bust the layer cache for `npm ci` on every build.
+ARG APP_VERSION
 ARG COMMIT
+ENV APP_VERSION=${APP_VERSION}
 ENV VITE_COMMIT_HASH=${COMMIT}
 RUN npm run build
 
@@ -68,7 +70,7 @@ COPY --from=runtime-files /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-c
 COPY --from=runtime-files /usr/share/zoneinfo /usr/share/zoneinfo
 
 COPY --from=server-builder /app/ssrs-server ./server
-COPY --from=client-builder /app/dist ./pb_public
+COPY --from=client-builder /app/client/dist ./pb_public
 
 VOLUME /pb_data
 
