@@ -2,7 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   pb,
   type Account,
+  type Budget,
+  type BudgetPeriod,
   type Category,
+  type ColorMode,
   type Payee,
   type RecurringPlan,
   type Tag,
@@ -195,17 +198,28 @@ export function useCreateTransaction() {
   })
 }
 
+export type PayeeInput = Omit<Payee, 'id' | 'created' | 'updated' | 'userId'>
+
 export function useCreatePayee() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (name: string) => {
+    mutationFn: async (input: string | PayeeInput) => {
       const userId = getCurrentUserId()
+      const payload =
+        typeof input === 'string'
+          ? {
+              name: input.trim(),
+              description: '',
+              enabled: true,
+            }
+          : {
+              ...input,
+              name: input.name.trim(),
+            }
       return pb.collection('payees').create<Payee>({
+        ...payload,
         userId,
-        name: name.trim(),
-        description: '',
-        enabled: true,
       })
     },
     onSuccess: () => {
@@ -481,6 +495,509 @@ export function useConfirmRecurringPlan() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
       void queryClient.invalidateQueries({ queryKey: queryKeys.analytics })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Analytics
+// ---------------------------------------------------------------------------
+
+export interface AnalyticsFilter {
+  from?: string
+  to?: string
+  accountId?: string
+  categoryId?: string
+  tagId?: string
+  payeeId?: string
+  currency?: string
+}
+
+function buildQueryString(
+  params: Record<string, string | undefined>,
+): string {
+  const sp = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v && v.trim() !== '') {
+      sp.set(k, v.trim())
+    }
+  }
+  const qs = sp.toString()
+  return qs ? `?${qs}` : ''
+}
+
+export interface CurrencyTotals {
+  currency: string
+  income: number
+  expense: number
+  net: number
+  count: number
+}
+
+export interface AnalyticsSummaryResponse {
+  from: string
+  to: string
+  byCurrency: CurrencyTotals[]
+}
+
+export function useAnalyticsSummary(filters: AnalyticsFilter = {}) {
+  return useQuery({
+    queryKey: [...queryKeys.analytics, 'summary', filters],
+    queryFn: () =>
+      pb.send<AnalyticsSummaryResponse>(
+        `/api/analytics/summary${buildQueryString({ ...filters })}`,
+        { method: 'GET' },
+      ),
+  })
+}
+
+export interface MonthTotals {
+  month: string
+  currency: string
+  income: number
+  expense: number
+  net: number
+  count: number
+}
+
+export interface AnalyticsByMonthResponse {
+  from: string
+  to: string
+  items: MonthTotals[]
+}
+
+export function useAnalyticsByMonth(filters: AnalyticsFilter = {}) {
+  return useQuery({
+    queryKey: [...queryKeys.analytics, 'by-month', filters],
+    queryFn: () =>
+      pb.send<AnalyticsByMonthResponse>(
+        `/api/analytics/by-month${buildQueryString({ ...filters })}`,
+        { method: 'GET' },
+      ),
+  })
+}
+
+export interface CategoryTotals {
+  categoryId: string
+  categoryName: string
+  color: string
+  icon: string
+  currency: string
+  income: number
+  expense: number
+  net: number
+  count: number
+}
+
+export interface AnalyticsByCategoryResponse {
+  from: string
+  to: string
+  items: CategoryTotals[]
+}
+
+export function useAnalyticsByCategory(filters: AnalyticsFilter = {}) {
+  return useQuery({
+    queryKey: [...queryKeys.analytics, 'by-category', filters],
+    queryFn: () =>
+      pb.send<AnalyticsByCategoryResponse>(
+        `/api/analytics/by-category${buildQueryString({ ...filters })}`,
+        { method: 'GET' },
+      ),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Budgets
+// ---------------------------------------------------------------------------
+
+export interface BudgetProgressItem {
+  budgetId: string
+  name: string
+  amount: number
+  currency: string
+  period: BudgetPeriod
+  windowStart: string
+  windowEnd: string
+  spent: number
+  remaining: number
+  percent: number
+  transactionCount: number
+}
+
+export interface BudgetProgressResponse {
+  asOf: string
+  items: BudgetProgressItem[]
+}
+
+export function useBudgetProgress(options?: {
+  budgetId?: string
+  asOf?: string
+}) {
+  return useQuery({
+    queryKey: [...queryKeys.budgets, 'progress', options ?? {}],
+    queryFn: () =>
+      pb.send<BudgetProgressResponse>(
+        `/api/budgets/progress${buildQueryString({
+          budgetId: options?.budgetId,
+          asOf: options?.asOf,
+        })}`,
+        { method: 'GET' },
+      ),
+  })
+}
+
+export function useBudgets() {
+  return useQuery({
+    queryKey: queryKeys.budgets,
+    queryFn: () =>
+      pb.collection('budgets').getFullList<Budget>({
+        sort: '+name',
+      }),
+  })
+}
+
+export type BudgetInput = Omit<Budget, 'id' | 'created' | 'updated' | 'userId'>
+
+export function useCreateBudget() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (input: BudgetInput) => {
+      const userId = getCurrentUserId()
+      return pb.collection('budgets').create<Budget>({
+        ...input,
+        userId,
+      })
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
+    },
+  })
+}
+
+export function useUpdateBudget() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (vars: { id: string; input: Partial<BudgetInput> }) =>
+      pb.collection('budgets').update<Budget>(vars.id, vars.input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
+    },
+  })
+}
+
+export function useDeleteBudget() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await pb.collection('budgets').delete(id)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Accounts CRUD
+// ---------------------------------------------------------------------------
+
+export type AccountInput = Omit<
+  Account,
+  'id' | 'created' | 'updated' | 'userId'
+>
+
+export function useCreateAccount() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (input: AccountInput) => {
+      const userId = getCurrentUserId()
+      return pb.collection('accounts').create<Account>({
+        ...input,
+        userId,
+      })
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+    },
+  })
+}
+
+export function useUpdateAccount() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (vars: { id: string; input: Partial<AccountInput> }) =>
+      pb.collection('accounts').update<Account>(vars.id, vars.input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.analytics })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
+    },
+  })
+}
+
+export function useDeleteAccount() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await pb.collection('accounts').delete(id)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.analytics })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Categories CRUD
+// ---------------------------------------------------------------------------
+
+export type CategoryInput = Omit<
+  Category,
+  'id' | 'created' | 'updated' | 'userId'
+>
+
+export function useCreateCategory() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (input: CategoryInput) => {
+      const userId = getCurrentUserId()
+      return pb.collection('categories').create<Category>({
+        ...input,
+        userId,
+      })
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.categories })
+    },
+  })
+}
+
+export function useUpdateCategory() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (vars: {
+      id: string
+      input: Partial<CategoryInput>
+    }) => pb.collection('categories').update<Category>(vars.id, vars.input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.categories })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.analytics })
+    },
+  })
+}
+
+export function useDeleteCategory() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await pb.collection('categories').delete(id)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.categories })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.analytics })
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Tags CRUD
+// ---------------------------------------------------------------------------
+
+export type TagInput = Omit<Tag, 'id' | 'created' | 'updated' | 'userId'>
+
+export function useCreateTag() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (input: TagInput) => {
+      const userId = getCurrentUserId()
+      return pb.collection('tags').create<Tag>({
+        ...input,
+        name: input.name.trim(),
+        userId,
+      })
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tags })
+    },
+  })
+}
+
+export function useUpdateTag() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (vars: { id: string; input: Partial<TagInput> }) =>
+      pb.collection('tags').update<Tag>(vars.id, {
+        ...vars.input,
+        ...(vars.input.name !== undefined
+          ? { name: vars.input.name.trim() }
+          : {}),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tags })
+    },
+  })
+}
+
+export function useDeleteTag() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await pb.collection('tags').delete(id)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tags })
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Payees Update / Delete
+// ---------------------------------------------------------------------------
+
+export function useUpdatePayee() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (vars: { id: string; input: Partial<PayeeInput> }) =>
+      pb.collection('payees').update<Payee>(vars.id, {
+        ...vars.input,
+        ...(vars.input.name !== undefined
+          ? { name: vars.input.name.trim() }
+          : {}),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.payees })
+    },
+  })
+}
+
+export function useDeletePayee() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await pb.collection('payees').delete(id)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.payees })
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Templates CRUD
+// ---------------------------------------------------------------------------
+
+export type TemplateInput = Omit<
+  Template,
+  'id' | 'created' | 'updated' | 'userId'
+>
+
+export function useCreateTemplate() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (input: TemplateInput) => {
+      const userId = getCurrentUserId()
+      return pb.collection('templates').create<Template>({
+        ...input,
+        userId,
+      })
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.templates })
+    },
+  })
+}
+
+export function useUpdateTemplate() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (vars: {
+      id: string
+      input: Partial<TemplateInput>
+    }) => pb.collection('templates').update<Template>(vars.id, vars.input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.templates })
+    },
+  })
+}
+
+export function useDeleteTemplate() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await pb.collection('templates').delete(id)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.templates })
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// User Settings
+// ---------------------------------------------------------------------------
+
+export function useUpdateUserSettings() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (vars: {
+      id?: string
+      colorMode?: ColorMode
+      favCurrencies?: string[]
+    }) => {
+      const userId = getCurrentUserId()
+      if (vars.id) {
+        const payload: Partial<Pick<UserSettings, 'colorMode' | 'favCurrencies'>> =
+          {}
+        if (vars.colorMode !== undefined) payload.colorMode = vars.colorMode
+        if (vars.favCurrencies !== undefined)
+          payload.favCurrencies = vars.favCurrencies
+        return pb
+          .collection('userSettings')
+          .update<UserSettings>(vars.id, payload)
+      }
+
+      const existing = await pb
+        .collection('userSettings')
+        .getList<UserSettings>(1, 1)
+      if (existing.items[0]) {
+        const payload: Partial<Pick<UserSettings, 'colorMode' | 'favCurrencies'>> =
+          {}
+        if (vars.colorMode !== undefined) payload.colorMode = vars.colorMode
+        if (vars.favCurrencies !== undefined)
+          payload.favCurrencies = vars.favCurrencies
+        return pb
+          .collection('userSettings')
+          .update<UserSettings>(existing.items[0].id, payload)
+      }
+
+      return pb.collection('userSettings').create<UserSettings>({
+        userId,
+        colorMode: vars.colorMode ?? 'system',
+        favCurrencies: vars.favCurrencies ?? ['HKD', 'USD', 'JPY'],
+      })
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.userSettings })
     },
   })
 }
