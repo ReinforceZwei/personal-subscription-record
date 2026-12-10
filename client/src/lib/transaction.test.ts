@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Category, Template } from './pocketbase'
+import type { Category, Template, Transaction } from './pocketbase'
 import {
+  buildRecordFormData,
   buildSingleTransactionPayload,
   buildTransferPayloads,
   needsAccountAmount,
@@ -130,5 +131,65 @@ describe('transaction helpers', () => {
     expect(fromCat.currency).toBe('TWD')
     expect(fromCat.accountId).toBe('acc_twd')
     expect(fromCat.amountMajor).toBe('')
+  })
+
+  it('prefills form defaults for editing a transaction and creating a reimbursement', () => {
+    const tx: Transaction = {
+      id: 'tx1',
+      created: '',
+      updated: '',
+      userId: 'u1',
+      type: 'expense',
+      amount: 1500,
+      currency: 'JPY',
+      accountId: 'acc1',
+      accountAmount: 7825,
+      date: '2026-04-10T12:00:00.000Z',
+      categoryId: 'cat1',
+      payeeId: 'pay1',
+      transferGroupId: '',
+      transactionGroupId: '',
+      name: '代墊晚餐',
+      description: '三人平分',
+      recurringPlanId: '',
+      attachments: ['receipt.jpg'],
+      tagIds: ['tag1'],
+    }
+
+    const editDefaults = toTransactionFormDefaults({
+      transaction: tx,
+      accountCurrency: 'HKD',
+    })
+    expect(editDefaults.mode).toBe('expense')
+    expect(editDefaults.amountMajor).toBe(1500)
+    expect(editDefaults.currency).toBe('JPY')
+    expect(editDefaults.accountAmountMajor).toBe(78.25)
+    expect(editDefaults.name).toBe('代墊晚餐')
+
+    const reimbDefaults = toTransactionFormDefaults({
+      reimbursementFor: tx,
+      accountCurrency: 'HKD',
+    })
+    expect(reimbDefaults.mode).toBe('income')
+    expect(reimbDefaults.amountMajor).toBe(1500)
+    expect(reimbDefaults.name).toBe('還款：代墊晚餐')
+    expect(reimbDefaults.categoryId).toBe('cat1')
+  })
+
+  it('includes attachments- entries in FormData when removing existing attachments', () => {
+    const payload = buildSingleTransactionPayload({
+      userId: 'u1',
+      type: 'expense',
+      amountMajor: 10,
+      currency: 'HKD',
+      accountId: 'acc1',
+      accountCurrency: 'HKD',
+      date: '2026-04-10T12:00:00.000Z',
+    })
+    const fd = buildRecordFormData(payload, [], ['old1.jpg', 'old2.pdf'])
+    expect(fd).toBeInstanceOf(FormData)
+    if (fd instanceof FormData) {
+      expect(fd.getAll('attachments-')).toEqual(['old1.jpg', 'old2.pdf'])
+    }
   })
 })

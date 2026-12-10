@@ -1,14 +1,19 @@
 import { useMemo, useState } from 'react'
 import {
   ActionIcon,
+  Alert,
+  Anchor,
+  Badge,
   Button,
   Combobox,
   FileInput,
   Group,
+  Image,
   InputBase,
   Modal,
   MultiSelect,
   NumberInput,
+  Paper,
   SegmentedControl,
   Select,
   Stack,
@@ -21,26 +26,36 @@ import {
 import { DateTimePicker } from '@mantine/dates'
 import { notifications } from '@mantine/notifications'
 import {
+  IconArrowBackUp,
   IconCalculator,
+  IconExternalLink,
+  IconFileText,
+  IconLink,
   IconPaperclip,
   IconPlus,
+  IconTrash,
 } from '@tabler/icons-react'
 import { getCurrencyInfo, orderCurrencies } from '@/lib/currencies'
 import {
+  formatCurrency,
   getCurrencyExponent,
+  pb,
   type Account,
   type Category,
   type Payee,
   type Tag,
   type Template,
+  type Transaction,
 } from '@/lib/pocketbase'
 import {
   useAccounts,
   useCategories,
   useCreatePayee,
+  useCreateReimbursement,
   useCreateTransaction,
   usePayees,
   useTags,
+  useUpdateTransaction,
   useUserSettings,
 } from '@/lib/queries'
 import {
@@ -56,6 +71,8 @@ export interface TransactionModalProps {
   initialMode?: TransactionMode
   initialTemplate?: Template | null
   initialCategory?: Category | null
+  editingTransaction?: Transaction | null
+  reimbursementFor?: Transaction | null
 }
 
 interface PayeeCreatableSelectProps {
@@ -201,11 +218,18 @@ interface TransactionFormProps {
   initialMode: TransactionMode
   initialTemplate: Template | null
   initialCategory: Category | null
+  editingTransaction: Transaction | null
+  reimbursementFor: Transaction | null
   enabledAccounts: Account[]
   enabledCategories: Category[]
   enabledTags: Tag[]
   enabledPayees: Payee[]
+  allAccounts: Account[]
   favCurrencies: string[]
+}
+
+function isImageAttachment(filename: string): boolean {
+  return /\.(jpe?g|png|webp|gif)$/i.test(filename)
 }
 
 function TransactionForm({
@@ -213,18 +237,34 @@ function TransactionForm({
   initialMode,
   initialTemplate,
   initialCategory,
+  editingTransaction,
+  reimbursementFor,
   enabledAccounts,
   enabledCategories,
   enabledTags,
   enabledPayees,
+  allAccounts,
   favCurrencies,
 }: TransactionFormProps) {
   const createTransaction = useCreateTransaction()
+  const updateTransaction = useUpdateTransaction()
+  const createReimbursement = useCreateReimbursement()
   const createPayee = useCreatePayee()
+
+  const isEditing = Boolean(editingTransaction)
+  const isReimbursement = Boolean(reimbursementFor)
 
   const defaultAccount = enabledAccounts[0]
   const defaultCurrency =
     favCurrencies[0] || defaultAccount?.currency || 'HKD'
+
+  const sourceTx = editingTransaction ?? reimbursementFor
+  const sourceAccountCurrency = useMemo(
+    () =>
+      allAccounts.find((a) => a.id === sourceTx?.accountId)?.currency ??
+      undefined,
+    [allAccounts, sourceTx?.accountId],
+  )
 
   const defaults = useMemo(
     () =>
@@ -232,6 +272,9 @@ function TransactionForm({
         mode: initialMode,
         template: initialTemplate,
         category: initialCategory,
+        transaction: editingTransaction,
+        reimbursementFor,
+        accountCurrency: sourceAccountCurrency,
         defaultCurrency,
         defaultAccountId: defaultAccount?.id ?? '',
       }),
@@ -239,6 +282,9 @@ function TransactionForm({
       initialMode,
       initialTemplate,
       initialCategory,
+      editingTransaction,
+      reimbursementFor,
+      sourceAccountCurrency,
       defaultCurrency,
       defaultAccount?.id,
     ],
@@ -264,20 +310,35 @@ function TransactionForm({
   const [categoryId, setCategoryId] = useState(defaults.categoryId)
   const [payeeId, setPayeeId] = useState(defaults.payeeId)
   const [tagIds, setTagIds] = useState<string[]>(defaults.tagIds)
-  const [date, setDate] = useState<Date | string | null>(() => new Date())
+  const [date, setDate] = useState<Date | string | null>(() =>
+    editingTransaction?.date ? new Date(editingTransaction.date) : new Date(),
+  )
   const [name, setName] = useState(defaults.name)
   const [description, setDescription] = useState(defaults.description)
   const [attachments, setAttachments] = useState<File[]>([])
+  const [removedAttachments, setRemovedAttachments] = useState<string[]>([])
   const [calcTarget, setCalcTarget] = useState<CalcTarget>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
+  const selectableAccounts = useMemo(() => {
+    if (!editingTransaction?.accountId) return enabledAccounts
+    const hasCurrent = enabledAccounts.some(
+      (a) => a.id === editingTransaction.accountId,
+    )
+    if (hasCurrent) return enabledAccounts
+    const current = allAccounts.find(
+      (a) => a.id === editingTransaction.accountId,
+    )
+    return current ? [current, ...enabledAccounts] : enabledAccounts
+  }, [enabledAccounts, allAccounts, editingTransaction])
+
   const selectedAccount = useMemo(
-    () => enabledAccounts.find((a) => a.id === accountId),
-    [enabledAccounts, accountId],
+    () => selectableAccounts.find((a) => a.id === accountId),
+    [selectableAccounts, accountId],
   )
   const selectedToAccount = useMemo(
-    () => enabledAccounts.find((a) => a.id === toAccountId),
-    [enabledAccounts, toAccountId],
+    () => selectableAccounts.find((a) => a.id === toAccountId),
+    [selectableAccounts, toAccountId],
   )
 
   const showFromAccountAmount = needsAccountAmount(
@@ -307,11 +368,11 @@ function TransactionForm({
 
   const accountOptions = useMemo(
     () =>
-      enabledAccounts.map((a) => ({
+      selectableAccounts.map((a) => ({
         value: a.id,
         label: `${a.name} (${a.currency})`,
       })),
-    [enabledAccounts],
+    [selectableAccounts],
   )
 
   const categoryOptions = useMemo(
@@ -375,8 +436,10 @@ function TransactionForm({
         return
       }
     }
-    if (attachments.length > 5) {
-      setErrorMsg('最多只能上傳 5 個附件')
+    const existingRemaining =
+      (editingTransaction?.attachments.length ?? 0) - removedAttachments.length
+    if (existingRemaining + attachments.length > 5) {
+      setErrorMsg('最多只能保留 5 個附件')
       return
     }
 
@@ -388,6 +451,67 @@ function TransactionForm({
           : new Date().toISOString()
 
     try {
+      if (editingTransaction) {
+        await updateTransaction.mutateAsync({
+          id: editingTransaction.id,
+          input: {
+            type: mode === 'income' ? 'income' : 'expense',
+            amountMajor: numericAmount,
+            currency,
+            accountId: selectedAccount.id,
+            accountCurrency: selectedAccount.currency,
+            accountAmountMajor: numericAccountAmount,
+            date: isoDate,
+            categoryId,
+            payeeId,
+            tagIds,
+            name,
+            description,
+          },
+          attachments,
+          removedAttachments,
+          preserveGroupIds: {
+            transferGroupId: editingTransaction.transferGroupId,
+            transactionGroupId: editingTransaction.transactionGroupId,
+            recurringPlanId: editingTransaction.recurringPlanId,
+          },
+        })
+        notifications.show({
+          title: '已更新',
+          message: '已更新交易紀錄',
+          color: 'teal',
+        })
+        onClose()
+        return
+      }
+
+      if (reimbursementFor) {
+        await createReimbursement.mutateAsync({
+          originalTx: reimbursementFor,
+          input: {
+            amountMajor: numericAmount,
+            currency,
+            accountId: selectedAccount.id,
+            accountCurrency: selectedAccount.currency,
+            accountAmountMajor: numericAccountAmount,
+            date: isoDate,
+            categoryId,
+            payeeId,
+            tagIds,
+            name,
+            description,
+          },
+          attachments,
+        })
+        notifications.show({
+          title: '已建立還款',
+          message: '已建立關聯還款紀錄',
+          color: 'teal',
+        })
+        onClose()
+        return
+      }
+
       if (mode === 'transfer' && selectedToAccount) {
         await createTransaction.mutateAsync({
           kind: 'transfer',
@@ -454,20 +578,61 @@ function TransactionForm({
       ? selectedToAccount?.currency
       : selectedAccount?.currency
 
+  const existingAttachments = editingTransaction?.attachments ?? []
+  const isSubmitting =
+    createTransaction.isPending ||
+    updateTransaction.isPending ||
+    createReimbursement.isPending
+
+  const toggleRemoveAttachment = (filename: string) => {
+    setRemovedAttachments((prev) =>
+      prev.includes(filename)
+        ? prev.filter((f) => f !== filename)
+        : [...prev, filename],
+    )
+  }
+
   return (
     <>
       <form onSubmit={handleSubmit}>
         <Stack gap="sm">
-          <SegmentedControl
-            fullWidth
-            value={mode}
-            onChange={(val) => setMode(val as TransactionMode)}
-            data={[
-              { label: '支出', value: 'expense' },
-              { label: '收入', value: 'income' },
-              { label: '轉帳', value: 'transfer' },
-            ]}
-          />
+          {reimbursementFor && (
+            <Alert
+              variant="light"
+              color="teal"
+              icon={<IconLink size={16} />}
+              title="關聯原始支出"
+            >
+              <Text size="xs">
+                {reimbursementFor.name || '未命名交易'}（
+                {formatCurrency(
+                  reimbursementFor.amount,
+                  reimbursementFor.currency,
+                )}
+                ）
+              </Text>
+            </Alert>
+          )}
+
+          {!isReimbursement && (
+            <SegmentedControl
+              fullWidth
+              value={mode}
+              onChange={(val) => setMode(val as TransactionMode)}
+              data={
+                isEditing
+                  ? [
+                      { label: '支出', value: 'expense' },
+                      { label: '收入', value: 'income' },
+                    ]
+                  : [
+                      { label: '支出', value: 'expense' },
+                      { label: '收入', value: 'income' },
+                      { label: '轉帳', value: 'transfer' },
+                    ]
+              }
+            />
+          )}
 
           <Group align="flex-end" gap="xs" wrap="nowrap">
             <Select
@@ -648,8 +813,82 @@ function TransactionForm({
             onChange={(e) => setDescription(e.currentTarget.value)}
           />
 
+          {editingTransaction && existingAttachments.length > 0 && (
+            <Stack gap={6}>
+              <Text size="sm" fw={500}>
+                現有附件
+              </Text>
+              {existingAttachments.map((filename) => {
+                const isRemoved = removedAttachments.includes(filename)
+                const fileUrl = pb.files.getURL(editingTransaction, filename)
+                return (
+                  <Paper
+                    key={filename}
+                    withBorder
+                    p="xs"
+                    radius="sm"
+                    style={{ opacity: isRemoved ? 0.5 : 1 }}
+                  >
+                    <Group justify="space-between" wrap="nowrap" gap="xs">
+                      <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+                        {isImageAttachment(filename) ? (
+                          <Image
+                            src={fileUrl}
+                            alt={filename}
+                            w={36}
+                            h={36}
+                            radius="xs"
+                            fit="cover"
+                          />
+                        ) : (
+                          <IconFileText size={20} />
+                        )}
+                        <Anchor
+                          href={fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          size="xs"
+                          truncate
+                          td={isRemoved ? 'line-through' : undefined}
+                        >
+                          {filename}{' '}
+                          <IconExternalLink
+                            size={12}
+                            style={{ verticalAlign: 'middle' }}
+                          />
+                        </Anchor>
+                      </Group>
+                      <Group gap={4}>
+                        {isRemoved && (
+                          <Badge size="xs" color="red" variant="light">
+                            將移除
+                          </Badge>
+                        )}
+                        <Tooltip label={isRemoved ? '復原附件' : '移除附件'}>
+                          <ActionIcon
+                            size="sm"
+                            variant="subtle"
+                            color={isRemoved ? 'blue' : 'red'}
+                            onClick={() => toggleRemoveAttachment(filename)}
+                            aria-label={isRemoved ? '復原附件' : '移除附件'}
+                          >
+                            {isRemoved ? (
+                              <IconArrowBackUp size={15} />
+                            ) : (
+                              <IconTrash size={15} />
+                            )}
+                          </ActionIcon>
+                        </Tooltip>
+                      </Group>
+                    </Group>
+                  </Paper>
+                )
+              })}
+            </Stack>
+          )}
+
           <FileInput
-            label="附件"
+            label={editingTransaction ? '新增附件' : '附件'}
             placeholder="選擇圖片或 PDF（最多 5 個）"
             multiple
             clearable
@@ -669,7 +908,7 @@ function TransactionForm({
             <Button variant="default" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit" loading={createTransaction.isPending}>
+            <Button type="submit" loading={isSubmitting}>
               儲存
             </Button>
           </Group>
@@ -700,6 +939,8 @@ export function TransactionModal({
   initialMode = 'expense',
   initialTemplate = null,
   initialCategory = null,
+  editingTransaction = null,
+  reimbursementFor = null,
 }: TransactionModalProps) {
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
@@ -725,25 +966,36 @@ export function TransactionModal({
     [userSettings?.favCurrencies],
   )
 
+  const modalTitle = editingTransaction
+    ? '編輯交易'
+    : reimbursementFor
+      ? '關聯還款'
+      : initialTemplate
+        ? `記帳：${initialTemplate.name}`
+        : '新增記帳'
+
   return (
     <Modal
       opened={opened}
       onClose={onClose}
-      title={initialTemplate ? `記帳：${initialTemplate.name}` : '新增記帳'}
+      title={modalTitle}
       size="md"
       centered
     >
       {opened && (
         <TransactionForm
-          key={`${initialMode}-${initialTemplate?.id ?? ''}-${initialCategory?.id ?? ''}`}
+          key={`${initialMode}-${initialTemplate?.id ?? ''}-${initialCategory?.id ?? ''}-${editingTransaction?.id ?? ''}-${reimbursementFor?.id ?? ''}`}
           onClose={onClose}
           initialMode={initialMode}
           initialTemplate={initialTemplate}
           initialCategory={initialCategory}
+          editingTransaction={editingTransaction}
+          reimbursementFor={reimbursementFor}
           enabledAccounts={enabledAccounts}
           enabledCategories={enabledCategories}
           enabledTags={enabledTags}
           enabledPayees={enabledPayees}
+          allAccounts={accounts}
           favCurrencies={favCurrencies}
         />
       )}

@@ -3,6 +3,7 @@ import {
   toMinorUnits,
   type Category,
   type Template,
+  type Transaction,
   type TransactionType,
 } from './pocketbase'
 
@@ -23,6 +24,7 @@ export interface SingleTransactionInput {
   description?: string
   tagIds?: string[]
   recurringPlanId?: string
+  transactionGroupId?: string
 }
 
 export interface TransactionWritePayload {
@@ -95,7 +97,7 @@ export function buildSingleTransactionPayload(
     categoryId: input.categoryId ?? '',
     payeeId: input.payeeId ?? '',
     transferGroupId: '',
-    transactionGroupId: '',
+    transactionGroupId: input.transactionGroupId ?? '',
     name: input.name?.trim() ?? '',
     description: input.description?.trim() ?? '',
     recurringPlanId: input.recurringPlanId ?? '',
@@ -171,6 +173,9 @@ export function toTransactionFormDefaults(options: {
   mode?: TransactionMode
   template?: Template | null
   category?: Category | null
+  transaction?: Transaction | null
+  reimbursementFor?: Transaction | null
+  accountCurrency?: string
   defaultCurrency?: string
   defaultAccountId?: string
 }): TransactionFormDefaults {
@@ -178,9 +183,62 @@ export function toTransactionFormDefaults(options: {
     mode = 'expense',
     template,
     category,
+    transaction,
+    reimbursementFor,
+    accountCurrency,
     defaultCurrency = 'HKD',
     defaultAccountId = '',
   } = options
+
+  if (transaction) {
+    const currency = transaction.currency || defaultCurrency
+    const acctCurrency = accountCurrency || currency
+    return {
+      mode: transaction.type,
+      amountMajor:
+        transaction.amount > 0
+          ? fromMinorUnits(transaction.amount, currency)
+          : '',
+      currency,
+      accountId: transaction.accountId || defaultAccountId,
+      toAccountId: '',
+      accountAmountMajor:
+        transaction.accountAmount > 0
+          ? fromMinorUnits(transaction.accountAmount, acctCurrency)
+          : '',
+      toAccountAmountMajor: '',
+      categoryId: transaction.categoryId || '',
+      payeeId: transaction.payeeId || '',
+      tagIds: transaction.tagIds ?? [],
+      name: transaction.name || '',
+      description: transaction.description || '',
+    }
+  }
+
+  if (reimbursementFor) {
+    const currency = reimbursementFor.currency || defaultCurrency
+    const acctCurrency = accountCurrency || currency
+    return {
+      mode: 'income',
+      amountMajor:
+        reimbursementFor.amount > 0
+          ? fromMinorUnits(reimbursementFor.amount, currency)
+          : '',
+      currency,
+      accountId: reimbursementFor.accountId || defaultAccountId,
+      toAccountId: '',
+      accountAmountMajor:
+        reimbursementFor.accountAmount > 0
+          ? fromMinorUnits(reimbursementFor.accountAmount, acctCurrency)
+          : '',
+      toAccountAmountMajor: '',
+      categoryId: reimbursementFor.categoryId || '',
+      payeeId: reimbursementFor.payeeId || '',
+      tagIds: reimbursementFor.tagIds ?? [],
+      name: reimbursementFor.name ? `還款：${reimbursementFor.name}` : '還款',
+      description: reimbursementFor.description || '',
+    }
+  }
 
   if (template) {
     const currency = template.currency || defaultCurrency
@@ -237,19 +295,27 @@ export function toTransactionFormDefaults(options: {
 export function buildRecordFormData(
   payload: TransactionWritePayload,
   attachments: File[] = [],
-): FormData | TransactionWritePayload {
-  if (attachments.length === 0) {
+  removedAttachments: string[] = [],
+): FormData | (TransactionWritePayload & { 'attachments-'?: string[] }) {
+  if (attachments.length === 0 && removedAttachments.length === 0) {
     return payload
   }
   const fd = new FormData()
   for (const [key, value] of Object.entries(payload)) {
     if (Array.isArray(value)) {
-      for (const item of value) {
-        fd.append(key, item)
+      if (value.length === 0) {
+        fd.append(key, '')
+      } else {
+        for (const item of value) {
+          fd.append(key, item)
+        }
       }
     } else {
       fd.append(key, String(value))
     }
+  }
+  for (const filename of removedAttachments) {
+    fd.append('attachments-', filename)
   }
   for (const file of attachments) {
     fd.append('attachments', file)
