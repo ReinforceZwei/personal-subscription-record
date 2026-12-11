@@ -215,6 +215,7 @@ func TestV2DataMigrationSeeded(t *testing.T) {
 	st1.Set("weight", 1)
 	st1.Set("budget_per_month", 300.50)
 	st1.Set("enabled", true)
+	st1.Set("default_payment", pm1.Id)
 	if err := app.Save(st1); err != nil {
 		t.Fatalf("failed to save st1: %v", err)
 	}
@@ -237,7 +238,8 @@ func TestV2DataMigrationSeeded(t *testing.T) {
 	st3.Set("weight", 1)
 	st3.Set("budget_per_month", 50000)
 	st3.Set("enabled", true)
-	if err := app.Save(st3); err != nil {
+	st3.Set("default_payment", "missing_pm_id")
+	if err := app.SaveNoValidate(st3); err != nil {
 		t.Fatalf("failed to save st3: %v", err)
 	}
 
@@ -369,8 +371,22 @@ func TestV2DataMigrationSeeded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected category %s: %v", st1.Id, err)
 	}
-	if cat1.GetString("name") != "Food" || cat1.GetInt("weight") != 1 || !cat1.GetBool("enabled") {
-		t.Errorf("unexpected cat1: %+v", cat1)
+	if cat1.GetString("name") != "Food" || cat1.GetInt("weight") != 1 || !cat1.GetBool("enabled") || cat1.GetString("defaultAccountId") != pm1.Id {
+		t.Errorf("unexpected cat1: name=%q weight=%d enabled=%v defaultAccountId=%q", cat1.GetString("name"), cat1.GetInt("weight"), cat1.GetBool("enabled"), cat1.GetString("defaultAccountId"))
+	}
+	cat2, err := app.FindRecordById("categories", st2.Id)
+	if err != nil {
+		t.Fatalf("expected category %s: %v", st2.Id, err)
+	}
+	if cat2.GetString("defaultAccountId") != "" {
+		t.Errorf("expected empty defaultAccountId for cat2, got %q", cat2.GetString("defaultAccountId"))
+	}
+	cat3, err := app.FindRecordById("categories", st3.Id)
+	if err != nil {
+		t.Fatalf("expected category %s: %v", st3.Id, err)
+	}
+	if cat3.GetString("defaultAccountId") != "" {
+		t.Errorf("expected empty defaultAccountId for cat3 with missing account, got %q", cat3.GetString("defaultAccountId"))
 	}
 
 	// Verify budgets (1 all-category for u1 + 2 per-category)

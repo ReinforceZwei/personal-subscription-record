@@ -30,6 +30,7 @@ func (r *BudgetRoutes) Register(se *core.ServeEvent) {
 type budgetProgressItem struct {
 	BudgetID         string  `json:"budgetId"`
 	Name             string  `json:"name"`
+	Color            string  `json:"color"`
 	Amount           int     `json:"amount"`
 	Currency         string  `json:"currency"`
 	Period           string  `json:"period"`
@@ -204,6 +205,7 @@ func computeBudgetProgress(
 	return budgetProgressItem{
 		BudgetID:         budget.Id,
 		Name:             budget.GetString("name"),
+		Color:            budget.GetString("color"),
 		Amount:           budgetAmount,
 		Currency:         budgetCurrency,
 		Period:           period,

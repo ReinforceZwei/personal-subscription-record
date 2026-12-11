@@ -61,6 +61,7 @@ func main() {
 	recurringRoutes := routes.NewRecurringRoutes()
 	analyticsRoutes := routes.NewAnalyticsRoutes()
 	budgetRoutes := routes.NewBudgetRoutes()
+	payeeRoutes := routes.NewPayeeRoutes()
 
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
 		log.Printf("personal-subscription-record server version %s (commit %s, built %s)\n", version, commit, date)
@@ -68,6 +69,7 @@ func main() {
 		recurringRoutes.Register(se)
 		analyticsRoutes.Register(se)
 		budgetRoutes.Register(se)
+		payeeRoutes.Register(se)
 		return se.Next()
 	})
 

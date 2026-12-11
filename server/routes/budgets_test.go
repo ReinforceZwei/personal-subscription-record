@@ -112,7 +112,7 @@ func setupBudgetsTestEnv(t testing.TB) *budgetsTestEnv {
 	payeeFriend := savePayee("Alex")
 
 	budgetsCol, _ := app.FindCollectionByNameOrId("budgets")
-	saveBudget := func(user *core.Record, name string, amount int, curr, period, startStr string, cats, tags, payees, accs []string, enabled bool) *core.Record {
+	saveBudget := func(user *core.Record, name string, amount int, curr, period, startStr, color string, cats, tags, payees, accs []string, enabled bool) *core.Record {
 		p, _ := time.Parse("2006-01-02", startStr)
 		dt, _ := types.ParseDateTime(p.UTC())
 		b := core.NewRecord(budgetsCol)
@@ -122,6 +122,9 @@ func setupBudgetsTestEnv(t testing.TB) *budgetsTestEnv {
 		b.Set("currency", curr)
 		b.Set("period", period)
 		b.Set("startDate", dt)
+		if color != "" {
+			b.Set("color", color)
+		}
 		if len(cats) > 0 {
 			b.Set("categoryIds", cats)
 		}
@@ -143,23 +146,23 @@ func setupBudgetsTestEnv(t testing.TB) *budgetsTestEnv {
 
 	// Anchored on 25th: monthly window for asOf=2026-04-20 is 2026-03-25 .. 2026-04-24
 	// AND for categories=[Dining, Grocery] (OR within list)
-	budgetAnchored := saveBudget(user1, "Food Anchored", 20000, "USD", "monthly", "2026-01-25",
+	budgetAnchored := saveBudget(user1, "Food Anchored", 20000, "USD", "monthly", "2026-01-25", "#22c55e",
 		[]string{catDining.Id, catGrocery.Id}, nil, nil, nil, true)
 
 	// AND across dimensions: category=Dining AND tag=Trip AND account=accUSD
-	budgetTrip := saveBudget(user1, "Trip Dining", 15000, "USD", "monthly", "2026-04-01",
+	budgetTrip := saveBudget(user1, "Trip Dining", 15000, "USD", "monthly", "2026-04-01", "#3b82f6",
 		[]string{catDining.Id}, []string{tagTrip.Id}, nil, []string{accUSD.Id}, true)
 
 	// Weekly budget starting 2026-04-06
-	budgetWeekly := saveBudget(user1, "Weekly Dining", 10000, "USD", "weekly", "2026-04-06",
+	budgetWeekly := saveBudget(user1, "Weekly Dining", 10000, "USD", "weekly", "2026-04-06", "",
 		[]string{catDining.Id}, nil, nil, nil, true)
 
 	// Yearly budget starting 2025-06-01 (asOf 2026-04-20 -> 2025-06-01 .. 2026-05-31)
-	budgetYearly := saveBudget(user1, "Yearly Dining", 100000, "USD", "yearly", "2025-06-01",
+	budgetYearly := saveBudget(user1, "Yearly Dining", 100000, "USD", "yearly", "2025-06-01", "",
 		[]string{catDining.Id}, nil, nil, nil, true)
 
 	// User2's budget
-	otherBudget := saveBudget(user2, "User2 Budget", 10000, "USD", "monthly", "2026-04-01",
+	otherBudget := saveBudget(user2, "User2 Budget", 10000, "USD", "monthly", "2026-04-01", "",
 		nil, nil, nil, nil, true)
 
 	txCol, _ := app.FindCollectionByNameOrId("transactions")
@@ -300,6 +303,7 @@ func TestBudgetsProgressAnchoringNettingOptionAAndDimensions(t *testing.T) {
 				Items []struct {
 					BudgetID    string  `json:"budgetId"`
 					Name        string  `json:"name"`
+					Color       string  `json:"color"`
 					WindowStart string  `json:"windowStart"`
 					WindowEnd   string  `json:"windowEnd"`
 					Spent       int     `json:"spent"`
@@ -318,6 +322,7 @@ func TestBudgetsProgressAnchoringNettingOptionAAndDimensions(t *testing.T) {
 			}
 
 			byID := make(map[string]struct {
+				Color       string
 				WindowStart string
 				WindowEnd   string
 				Spent       int
@@ -326,17 +331,21 @@ func TestBudgetsProgressAnchoringNettingOptionAAndDimensions(t *testing.T) {
 			})
 			for _, it := range body.Items {
 				byID[it.BudgetID] = struct {
+					Color       string
 					WindowStart string
 					WindowEnd   string
 					Spent       int
 					Remaining   int
 					Percent     float64
-				}{it.WindowStart, it.WindowEnd, it.Spent, it.Remaining, it.Percent}
+				}{it.Color, it.WindowStart, it.WindowEnd, it.Spent, it.Remaining, it.Percent}
 			}
 
 			// 1. Food Anchored (2026-03-25..2026-04-24):
 			//    (6000 - 2000) + 3000 + 5000 = 12000; TWD, transfer, and 03-20 excluded.
 			fa := byID[env.budgetAnchored.Id]
+			if fa.Color != "#22c55e" {
+				t.Errorf("Food Anchored color expected #22c55e, got %q", fa.Color)
+			}
 			if fa.WindowStart != "2026-03-25" || fa.WindowEnd != "2026-04-24" {
 				t.Errorf("Food Anchored window mismatch: %s..%s", fa.WindowStart, fa.WindowEnd)
 			}

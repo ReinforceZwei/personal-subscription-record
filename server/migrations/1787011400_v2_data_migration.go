@@ -255,6 +255,9 @@ func migrateV1ToV2(app core.App) error {
 				newRec.Set("icon", rec.GetString("icon"))
 				newRec.Set("weight", rec.GetInt("weight"))
 				newRec.Set("enabled", enabled)
+				if defaultAccId := rec.GetString("default_payment"); defaultAccId != "" && accountExists[defaultAccId] {
+					newRec.Set("defaultAccountId", defaultAccId)
+				}
 				if err := txApp.Save(newRec); err != nil {
 					return err
 				}

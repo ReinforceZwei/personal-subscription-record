@@ -162,6 +162,11 @@ func init() {
 			&core.BoolField{
 				Name: "enabled",
 			},
+			&core.RelationField{
+				Name:         "defaultAccountId",
+				CollectionId: accountsCol.Id,
+				MaxSelect:    1,
+			},
 		)
 		addTimestamps(categoriesCol)
 		if err := app.Save(categoriesCol); err != nil {
@@ -425,6 +430,9 @@ func init() {
 				Name:         "accountIds",
 				CollectionId: accountsCol.Id,
 				MaxSelect:    999,
+			},
+			&core.TextField{
+				Name: "color",
 			},
 			&core.BoolField{
 				Name: "enabled",

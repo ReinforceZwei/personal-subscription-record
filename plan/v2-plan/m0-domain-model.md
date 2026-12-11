@@ -93,8 +93,9 @@ Replaces existing `spentTypes`.
 | description | text              | No       |                                                    |
 | color       | text              | No       | display color                                      |
 | icon        | text              | No       | display icon                                       |
-| weight      | integer           | No       | arbitrary display order (drag-sort writes it back) |
-| enabled     | bool              | Yes      | soft delete (relation cannot be hard deleted)      |
+| weight           | integer              | No       | arbitrary display order (drag-sort writes it back) |
+| enabled          | bool                 | Yes      | soft delete (relation cannot be hard deleted)      |
+| defaultAccountId | relation -> accounts | No       | default account preselected for this category      |
 
 #### payees
 
@@ -212,6 +213,7 @@ Budget = `{ rules, period, amount }` as a standalone collection; progress comput
 | tagIds      | relation -> tags (multiple)       | No       | further restrict to these tags; empty = any tag                                         |
 | payeeIds    | relation -> payees (multiple)     | No       | further restrict to these payees; empty = any payee                                     |
 | accountIds  | relation -> accounts (multiple)   | No       | further restrict to these accounts; empty = any account                                 |
+| color       | text                              | No       | display color                                                                           |
 | enabled     | bool                              | Yes      | soft delete / pause                                                                     |
 
 Rule semantics: **AND across dimensions, OR within a list** — e.g. `{ categoryIds: [dining, groceries] }` = dining OR groceries; `{ categoryIds: [dining], accountIds: [cash] }` = dining paid by cash; `{ tagIds: [japan-2026] }` = only transactions tagged "Japan 2026". `type = expense` is always implied.
