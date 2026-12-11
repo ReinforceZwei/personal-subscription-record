@@ -1,4 +1,4 @@
-import type { BudgetPeriod } from '@/lib/pocketbase'
+export { BUDGET_PERIOD_LABELS as PERIOD_LABELS } from '@/lib/constants'
 
 export const COLOR_SWATCHES = [
   '#228be6',
@@ -14,12 +14,6 @@ export const COLOR_SWATCHES = [
   '#15aabf',
   '#868e96',
 ]
-
-export const PERIOD_LABELS: Record<BudgetPeriod, string> = {
-  weekly: '每週',
-  monthly: '每月',
-  yearly: '每年',
-}
 
 export function getErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message
