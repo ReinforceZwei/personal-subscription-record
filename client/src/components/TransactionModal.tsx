@@ -4,9 +4,9 @@ import {
   Alert,
   Anchor,
   Badge,
-  Box,
   Button,
   Combobox,
+  Divider,
   FileInput,
   Group,
   Image,
@@ -15,8 +15,10 @@ import {
   MultiSelect,
   NumberInput,
   Paper,
+  ScrollArea,
   SegmentedControl,
   Select,
+  SimpleGrid,
   Stack,
   Text,
   Textarea,
@@ -113,7 +115,8 @@ function PayeeCreatableSelect({
   return (
     <Combobox
       store={combobox}
-      withinPortal={false}
+      withinPortal
+      zIndex={400}
       onOptionSubmit={async (val) => {
         if (val === '$create') {
           if (!trimmedSearch || creating) return
@@ -628,6 +631,13 @@ function TransactionForm({
     )
   }
 
+  const modeColor =
+    form.values.mode === 'income'
+      ? 'teal'
+      : form.values.mode === 'transfer'
+        ? 'blue'
+        : 'red'
+
   return (
     <>
       <form
@@ -635,11 +645,20 @@ function TransactionForm({
         style={{
           display: 'flex',
           flexDirection: 'column',
-          maxHeight: 'calc(100dvh - 120px)',
+          flex: 1,
+          minHeight: 0,
         }}
       >
-        <Box style={{ flex: 1, overflowY: 'auto', minHeight: 0 }} pr={4}>
-          <Stack gap="sm">
+        {(reimbursementFor || !isReimbursement) && (
+          <Stack
+            gap="xs"
+            px="md"
+            py="sm"
+            style={{
+              flexShrink: 0,
+              borderBottom: '1px solid var(--mantine-color-default-border)',
+            }}
+          >
             {reimbursementFor && (
               <Alert
                 variant="light"
@@ -661,6 +680,7 @@ function TransactionForm({
             {!isReimbursement && (
               <SegmentedControl
                 fullWidth
+                color={modeColor}
                 value={form.values.mode}
                 onChange={(val) =>
                   form.setFieldValue('mode', val as TransactionMode)
@@ -679,7 +699,16 @@ function TransactionForm({
                 }
               />
             )}
+          </Stack>
+        )}
 
+        <ScrollArea.Autosize
+          style={{ flex: 1, minHeight: 0 }}
+          type="auto"
+          scrollbarSize={6}
+          offsetScrollbars
+        >
+          <Stack gap="sm" px="md" py="sm">
             <Group align="flex-end" gap="xs" wrap="nowrap">
               <Select
                 label="貨幣"
@@ -689,7 +718,7 @@ function TransactionForm({
                   if (val) form.setFieldValue('currency', val)
                 }}
                 searchable
-                style={{ width: 150 }}
+                w={150}
               />
               <NumberInput
                 label="金額"
@@ -704,70 +733,80 @@ function TransactionForm({
                   </Text>
                 }
                 hideControls
+                styles={{
+                  input: {
+                    fontWeight: 600,
+                    fontVariantNumeric: 'tabular-nums',
+                  },
+                }}
                 style={{ flex: 1 }}
                 {...form.getInputProps('amountMajor')}
               />
             </Group>
 
-            <Select
-              label={form.values.mode === 'transfer' ? '轉出帳戶' : '帳戶'}
-              placeholder="選擇帳戶"
-              required
-              data={accountOptions}
-              {...form.getInputProps('accountId')}
-              onChange={(val) => {
-                form.setFieldValue('accountId', val ?? '')
-                form.setFieldValue('accountAmountMajor', '')
-              }}
-              searchable
-            />
-
-            {showFromAccountAmount && selectedAccount && (
-              <Group align="flex-end" gap="xs" wrap="nowrap">
-                <NumberInput
-                  label={`${form.values.mode === 'transfer' ? '轉出' : ''}帳戶折算金額 (${selectedAccount.currency})`}
-                  placeholder="0.00"
-                  required
-                  min={0}
-                  decimalScale={getCurrencyExponent(selectedAccount.currency)}
-                  leftSection={
-                    <Text size="xs" c="dimmed">
-                      {getCurrencyInfo(selectedAccount.currency).symbol}
-                    </Text>
-                  }
-                  hideControls
-                  style={{ flex: 1 }}
-                  {...form.getInputProps('accountAmountMajor')}
-                />
-                <Tooltip label="開啟匯率計算機">
-                  <ActionIcon
-                    variant="light"
-                    size={36}
-                    onClick={() => setCalcTarget('from')}
-                    aria-label="開啟匯率計算機"
-                  >
-                    <IconCalculator size={18} />
-                  </ActionIcon>
-                </Tooltip>
-              </Group>
-            )}
-
-            {form.values.mode === 'transfer' && (
+            {form.values.mode === 'transfer' ? (
               <>
-                <Select
-                  label="轉入帳戶"
-                  placeholder="選擇轉入帳戶"
-                  required
-                  data={accountOptions.filter(
-                    (a) => a.value !== form.values.accountId,
-                  )}
-                  {...form.getInputProps('toAccountId')}
-                  onChange={(val) => {
-                    form.setFieldValue('toAccountId', val ?? '')
-                    form.setFieldValue('toAccountAmountMajor', '')
-                  }}
-                  searchable
-                />
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                  <Select
+                    label="轉出帳戶"
+                    placeholder="選擇帳戶"
+                    required
+                    data={accountOptions}
+                    {...form.getInputProps('accountId')}
+                    onChange={(val) => {
+                      form.setFieldValue('accountId', val ?? '')
+                      form.setFieldValue('accountAmountMajor', '')
+                    }}
+                    searchable
+                  />
+
+                  <Select
+                    label="轉入帳戶"
+                    placeholder="選擇轉入帳戶"
+                    required
+                    data={accountOptions.filter(
+                      (a) => a.value !== form.values.accountId,
+                    )}
+                    {...form.getInputProps('toAccountId')}
+                    onChange={(val) => {
+                      form.setFieldValue('toAccountId', val ?? '')
+                      form.setFieldValue('toAccountAmountMajor', '')
+                    }}
+                    searchable
+                  />
+                </SimpleGrid>
+
+                {showFromAccountAmount && selectedAccount && (
+                  <Group align="flex-end" gap="xs" wrap="nowrap">
+                    <NumberInput
+                      label={`轉出帳戶折算金額 (${selectedAccount.currency})`}
+                      placeholder="0.00"
+                      required
+                      min={0}
+                      decimalScale={getCurrencyExponent(
+                        selectedAccount.currency,
+                      )}
+                      leftSection={
+                        <Text size="xs" c="dimmed">
+                          {getCurrencyInfo(selectedAccount.currency).symbol}
+                        </Text>
+                      }
+                      hideControls
+                      style={{ flex: 1 }}
+                      {...form.getInputProps('accountAmountMajor')}
+                    />
+                    <Tooltip label="開啟匯率計算機">
+                      <ActionIcon
+                        variant="light"
+                        size={36}
+                        onClick={() => setCalcTarget('from')}
+                        aria-label="開啟匯率計算機"
+                      >
+                        <IconCalculator size={18} />
+                      </ActionIcon>
+                    </Tooltip>
+                  </Group>
+                )}
 
                 {showToAccountAmount && selectedToAccount && (
                   <Group align="flex-end" gap="xs" wrap="nowrap">
@@ -800,51 +839,128 @@ function TransactionForm({
                     </Tooltip>
                   </Group>
                 )}
+
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                  <Select
+                    label="分類"
+                    placeholder="選擇分類"
+                    data={categoryOptions}
+                    {...form.getInputProps('categoryId')}
+                    value={form.values.categoryId || null}
+                    onChange={(val) =>
+                      form.setFieldValue('categoryId', val ?? '')
+                    }
+                    searchable
+                    clearable
+                  />
+
+                  <DateTimePicker
+                    label="日期與時間"
+                    valueFormat="YYYY-MM-DD HH:mm"
+                    required
+                    {...form.getInputProps('date')}
+                  />
+                </SimpleGrid>
+              </>
+            ) : (
+              <>
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                  <Select
+                    label="帳戶"
+                    placeholder="選擇帳戶"
+                    required
+                    data={accountOptions}
+                    {...form.getInputProps('accountId')}
+                    onChange={(val) => {
+                      form.setFieldValue('accountId', val ?? '')
+                      form.setFieldValue('accountAmountMajor', '')
+                    }}
+                    searchable
+                  />
+
+                  <Select
+                    label="分類"
+                    placeholder="選擇分類"
+                    data={categoryOptions}
+                    {...form.getInputProps('categoryId')}
+                    value={form.values.categoryId || null}
+                    onChange={(val) =>
+                      form.setFieldValue('categoryId', val ?? '')
+                    }
+                    searchable
+                    clearable
+                  />
+                </SimpleGrid>
+
+                {showFromAccountAmount && selectedAccount && (
+                  <Group align="flex-end" gap="xs" wrap="nowrap">
+                    <NumberInput
+                      label={`帳戶折算金額 (${selectedAccount.currency})`}
+                      placeholder="0.00"
+                      required
+                      min={0}
+                      decimalScale={getCurrencyExponent(
+                        selectedAccount.currency,
+                      )}
+                      leftSection={
+                        <Text size="xs" c="dimmed">
+                          {getCurrencyInfo(selectedAccount.currency).symbol}
+                        </Text>
+                      }
+                      hideControls
+                      style={{ flex: 1 }}
+                      {...form.getInputProps('accountAmountMajor')}
+                    />
+                    <Tooltip label="開啟匯率計算機">
+                      <ActionIcon
+                        variant="light"
+                        size={36}
+                        onClick={() => setCalcTarget('from')}
+                        aria-label="開啟匯率計算機"
+                      >
+                        <IconCalculator size={18} />
+                      </ActionIcon>
+                    </Tooltip>
+                  </Group>
+                )}
+
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                  <PayeeCreatableSelect
+                    payees={enabledPayees}
+                    value={form.values.payeeId}
+                    onChange={(val) => form.setFieldValue('payeeId', val)}
+                    onCreate={(payeeName) => createPayee.mutateAsync(payeeName)}
+                    creating={createPayee.isPending}
+                  />
+
+                  <DateTimePicker
+                    label="日期與時間"
+                    valueFormat="YYYY-MM-DD HH:mm"
+                    required
+                    {...form.getInputProps('date')}
+                  />
+                </SimpleGrid>
               </>
             )}
 
-            <Select
-              label="分類"
-              placeholder="選擇分類"
-              data={categoryOptions}
-              {...form.getInputProps('categoryId')}
-              value={form.values.categoryId || null}
-              onChange={(val) => form.setFieldValue('categoryId', val ?? '')}
-              searchable
-              clearable
-            />
-
-            {form.values.mode !== 'transfer' && (
-              <PayeeCreatableSelect
-                payees={enabledPayees}
-                value={form.values.payeeId}
-                onChange={(val) => form.setFieldValue('payeeId', val)}
-                onCreate={(payeeName) => createPayee.mutateAsync(payeeName)}
-                creating={createPayee.isPending}
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+              <TextInput
+                label="名稱"
+                placeholder="例如：午餐、交通費"
+                {...form.getInputProps('name')}
               />
-            )}
 
-            <MultiSelect
-              label="標籤"
-              placeholder="選擇標籤"
-              data={tagOptions}
-              searchable
-              clearable
-              {...form.getInputProps('tagIds')}
-            />
+              <MultiSelect
+                label="標籤"
+                placeholder="選擇標籤"
+                data={tagOptions}
+                searchable
+                clearable
+                {...form.getInputProps('tagIds')}
+              />
+            </SimpleGrid>
 
-            <DateTimePicker
-              label="日期與時間"
-              valueFormat="YYYY-MM-DD HH:mm"
-              required
-              {...form.getInputProps('date')}
-            />
-
-            <TextInput
-              label="名稱"
-              placeholder="例如：午餐、交通費"
-              {...form.getInputProps('name')}
-            />
+            <Divider label="補充說明與附件" labelPosition="left" mt={4} />
 
             <Textarea
               label="備註"
@@ -946,12 +1062,12 @@ function TransactionForm({
               </Text>
             )}
           </Stack>
-        </Box>
+        </ScrollArea.Autosize>
 
         <Group
           justify="flex-end"
-          pt="sm"
-          mt="sm"
+          px="md"
+          py="sm"
           style={{
             flexShrink: 0,
             borderTop: '1px solid var(--mantine-color-default-border)',
@@ -1029,8 +1145,27 @@ export function TransactionModal({
       opened={opened}
       onClose={onClose}
       title={modalTitle}
-      size="md"
+      size={540}
       centered
+      styles={{
+        content: {
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        },
+        header: {
+          flexShrink: 0,
+          borderBottom: '1px solid var(--mantine-color-default-border)',
+        },
+        body: {
+          display: 'flex',
+          flexDirection: 'column',
+          flex: 1,
+          minHeight: 0,
+          overflow: 'hidden',
+          padding: 0,
+        },
+      }}
     >
       {opened && (
         <TransactionForm
