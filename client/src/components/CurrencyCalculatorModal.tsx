@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import { useMemo, useState } from 'react'
 import {
   ActionIcon,
@@ -5,7 +6,6 @@ import {
   Button,
   CopyButton,
   Group,
-  Modal,
   NumberInput,
   Paper,
   Select,
@@ -13,6 +13,7 @@ import {
   Text,
   Tooltip,
 } from '@mantine/core'
+import { modals } from '@mantine/modals'
 import {
   IconAlertCircle,
   IconArrowsUpDown,
@@ -31,9 +32,7 @@ import {
 import { getCurrencyExponent } from '@/lib/pocketbase'
 import { useCurrencyRates, useUserSettings } from '@/lib/queries'
 
-export interface CurrencyCalculatorModalProps {
-  opened: boolean
-  onClose: () => void
+export interface CurrencyCalculatorModalOptions {
   onApply?: (amount: number) => void
   initialFromCurrency?: string
   initialToCurrency?: string
@@ -46,7 +45,7 @@ function CurrencyCalculatorForm({
   initialFromCurrency,
   initialToCurrency,
   initialAmount,
-}: Omit<CurrencyCalculatorModalProps, 'opened'>) {
+}: CurrencyCalculatorModalOptions & { onClose: () => void }) {
   const { data: userSettings } = useUserSettings()
   const { data: rateData, isLoading, isError } = useCurrencyRates()
 
@@ -239,32 +238,21 @@ function CurrencyCalculatorForm({
   )
 }
 
-export function CurrencyCalculatorModal({
-  opened,
-  onClose,
-  onApply,
-  initialFromCurrency,
-  initialToCurrency,
-  initialAmount,
-}: CurrencyCalculatorModalProps) {
-  return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title="匯率計算機"
-      centered
-      size="sm"
-    >
-      {opened && (
-        <CurrencyCalculatorForm
-          key={`${initialFromCurrency ?? ''}-${initialToCurrency ?? ''}-${initialAmount ?? ''}`}
-          onClose={onClose}
-          onApply={onApply}
-          initialFromCurrency={initialFromCurrency}
-          initialToCurrency={initialToCurrency}
-          initialAmount={initialAmount}
-        />
-      )}
-    </Modal>
-  )
+export function openCurrencyCalculatorModal(
+  options?: CurrencyCalculatorModalOptions,
+) {
+  const id = modals.open({
+    title: '匯率計算機',
+    centered: true,
+    size: 'sm',
+    children: (
+      <CurrencyCalculatorForm
+        onClose={() => modals.close(id)}
+        onApply={options?.onApply}
+        initialFromCurrency={options?.initialFromCurrency}
+        initialToCurrency={options?.initialToCurrency}
+        initialAmount={options?.initialAmount}
+      />
+    ),
+  })
 }

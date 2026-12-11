@@ -1,6 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { pb, type Payee } from '../pocketbase'
-import { getCurrentUserId, queryKeys } from './keys'
+import { buildQueryString, getCurrentUserId, queryKeys } from './keys'
+
+export interface PayeeSuggestionItem {
+  id: string
+  name: string
+  description: string
+  count: number
+  lastUsed: string
+}
+
+export interface PayeeSuggestionsResponse {
+  items: PayeeSuggestionItem[]
+}
+
+export function usePayeeSuggestions(categoryId?: string) {
+  return useQuery({
+    queryKey: [...queryKeys.payees, 'suggestions', categoryId ?? ''],
+    queryFn: () =>
+      pb.send<PayeeSuggestionsResponse>(
+        `/api/payees/suggestions${buildQueryString({
+          categoryId: categoryId || undefined,
+        })}`,
+        { method: 'GET' },
+      ),
+  })
+}
 
 export function usePayees() {
   return useQuery({

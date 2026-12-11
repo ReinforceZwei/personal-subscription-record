@@ -131,6 +131,20 @@ describe('transaction helpers', () => {
     expect(fromCat.currency).toBe('TWD')
     expect(fromCat.accountId).toBe('acc_twd')
     expect(fromCat.amountMajor).toBe('')
+
+    const categoryWithAccount: Category = {
+      ...category,
+      id: 'cat_dining',
+      name: '餐飲',
+      defaultAccountId: 'acc_card',
+    }
+    const fromCatWithAccount = toTransactionFormDefaults({
+      category: categoryWithAccount,
+      defaultCurrency: 'HKD',
+      defaultAccountId: 'acc_cash',
+    })
+    expect(fromCatWithAccount.categoryId).toBe('cat_dining')
+    expect(fromCatWithAccount.accountId).toBe('acc_card')
   })
 
   it('prefills form defaults for editing a transaction and creating a reimbursement', () => {

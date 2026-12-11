@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import {
   Alert,
@@ -23,8 +23,8 @@ import {
   IconPlus,
 } from '@tabler/icons-react'
 import dayjs from 'dayjs'
-import { CurrencyCalculatorModal } from '@/components/CurrencyCalculatorModal'
-import { TransactionModal } from '@/components/TransactionModal'
+import { openCurrencyCalculatorModal } from '@/components/CurrencyCalculatorModal'
+import { openTransactionModal } from '@/components/TransactionModal'
 import {
   formatCurrency,
   pb,
@@ -55,16 +55,6 @@ function QuickAddPage() {
   const { data: reminders = [] } = useReminders()
   const confirmPlan = useConfirmRecurringPlan()
 
-  const [txModalOpen, setTxModalOpen] = useState(false)
-  const [txMode, setTxMode] = useState<TransactionMode>('expense')
-  const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(
-    null,
-  )
-  const [selectedCategory, setSelectedCategory] = useState<Category | null>(
-    null,
-  )
-  const [calcOpen, setCalcOpen] = useState(false)
-
   const enabledTemplates = useMemo(
     () =>
       templates
@@ -87,24 +77,21 @@ function QuickAddPage() {
   )
 
   const openBlankModal = (mode: TransactionMode) => {
-    setSelectedTemplate(null)
-    setSelectedCategory(null)
-    setTxMode(mode)
-    setTxModalOpen(true)
+    openTransactionModal({ initialMode: mode })
   }
 
   const openFromTemplate = (template: Template) => {
-    setSelectedCategory(null)
-    setSelectedTemplate(template)
-    setTxMode(template.type)
-    setTxModalOpen(true)
+    openTransactionModal({
+      initialMode: template.type,
+      initialTemplate: template,
+    })
   }
 
   const openFromCategory = (category: Category) => {
-    setSelectedTemplate(null)
-    setSelectedCategory(category)
-    setTxMode('expense')
-    setTxModalOpen(true)
+    openTransactionModal({
+      initialMode: 'expense',
+      initialCategory: category,
+    })
   }
 
   const handleQuickConfirmReminder = async (id: string, name: string) => {
@@ -146,7 +133,7 @@ function QuickAddPage() {
             <Button
               variant="default"
               leftSection={<IconCalculator size={16} />}
-              onClick={() => setCalcOpen(true)}
+              onClick={() => openCurrencyCalculatorModal()}
             >
               匯率計算機
             </Button>
@@ -321,19 +308,6 @@ function QuickAddPage() {
           )}
         </Box>
       </Stack>
-
-      <TransactionModal
-        opened={txModalOpen}
-        onClose={() => setTxModalOpen(false)}
-        initialMode={txMode}
-        initialTemplate={selectedTemplate}
-        initialCategory={selectedCategory}
-      />
-
-      <CurrencyCalculatorModal
-        opened={calcOpen}
-        onClose={() => setCalcOpen(false)}
-      />
     </Container>
   )
 }

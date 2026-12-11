@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   ActionIcon,
   Badge,
@@ -6,7 +5,6 @@ import {
   Button,
   Card,
   Group,
-  Modal,
   Skeleton,
   Stack,
   Switch,
@@ -15,9 +13,12 @@ import {
   TextInput,
 } from '@mantine/core'
 import { useForm } from '@mantine/form'
+import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react'
-import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal'
+import { openConfirmDeleteModal } from '@/components/ConfirmDeleteModal'
+import { ModalFormLayout } from '@/components/ModalFormLayout'
+import { MODAL_FORM_STYLES } from '@/components/modalStyles'
 import type { Payee } from '@/lib/pocketbase'
 import {
   useCreatePayee,
@@ -27,51 +28,26 @@ import {
 } from '@/lib/queries'
 import { getErrorMessage } from './constants'
 
-/**
- * Payees management tab: list, create, edit, and delete payees.
- */
-export function PayeesTab() {
-  const { data: payees = [], isLoading } = usePayees()
+function PayeeFormModal({
+  editing,
+  onClose,
+}: {
+  editing: Payee | null
+  onClose: () => void
+}) {
   const createPayee = useCreatePayee()
   const updatePayee = useUpdatePayee()
-  const deletePayee = useDeletePayee()
-
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<Payee | null>(null)
-  const [deleting, setDeleting] = useState<Payee | null>(null)
 
   const form = useForm({
     initialValues: {
-      name: '',
-      description: '',
-      enabled: true,
+      name: editing?.name ?? '',
+      description: editing?.description || '',
+      enabled: editing ? editing.enabled : true,
     },
     validate: {
       name: (val) => (!val.trim() ? '請輸入收款人名稱' : null),
     },
   })
-
-  const openCreate = () => {
-    setEditing(null)
-    form.setValues({
-      name: '',
-      description: '',
-      enabled: true,
-    })
-    form.clearErrors()
-    setModalOpen(true)
-  }
-
-  const openEdit = (payee: Payee) => {
-    setEditing(payee)
-    form.setValues({
-      name: payee.name,
-      description: payee.description || '',
-      enabled: payee.enabled,
-    })
-    form.clearErrors()
-    setModalOpen(true)
-  }
 
   const handleSubmit = async (values: typeof form.values) => {
     try {
@@ -87,21 +63,67 @@ export function PayeesTab() {
         await createPayee.mutateAsync(input)
         notifications.show({ message: '已新增收款人', color: 'teal' })
       }
-      setModalOpen(false)
+      onClose()
     } catch (err) {
       notifications.show({ message: getErrorMessage(err), color: 'red' })
     }
   }
 
-  const handleDelete = async () => {
-    if (!deleting) return
-    try {
-      await deletePayee.mutateAsync(deleting.id)
-      notifications.show({ message: '已刪除收款人', color: 'teal' })
-      setDeleting(null)
-    } catch (err) {
-      notifications.show({ message: getErrorMessage(err), color: 'red' })
-    }
+  return (
+    <ModalFormLayout
+      onSubmit={form.onSubmit(handleSubmit)}
+      onCancel={onClose}
+      loading={createPayee.isPending || updatePayee.isPending}
+    >
+      <TextInput
+        label="收款人名稱"
+        required
+        {...form.getInputProps('name')}
+      />
+      <Textarea
+        label="備註（選填）"
+        rows={2}
+        {...form.getInputProps('description')}
+      />
+      <Switch
+        label="啟用此收款人"
+        {...form.getInputProps('enabled', { type: 'checkbox' })}
+      />
+    </ModalFormLayout>
+  )
+}
+
+/**
+ * Payees management tab: list, create, edit, and delete payees.
+ */
+export function PayeesTab() {
+  const { data: payees = [], isLoading } = usePayees()
+  const deletePayee = useDeletePayee()
+
+  const openModal = (editing: Payee | null) => {
+    const id = modals.open({
+      title: editing ? '編輯收款人' : '新增收款人',
+      centered: true,
+      styles: MODAL_FORM_STYLES,
+      children: (
+        <PayeeFormModal editing={editing} onClose={() => modals.close(id)} />
+      ),
+    })
+  }
+
+  const handleDelete = (payee: Payee) => {
+    openConfirmDeleteModal({
+      title: '刪除收款人',
+      message: `確定要刪除收款人「${payee.name}」嗎？`,
+      onConfirm: async () => {
+        try {
+          await deletePayee.mutateAsync(payee.id)
+          notifications.show({ message: '已刪除收款人', color: 'teal' })
+        } catch (err) {
+          notifications.show({ message: getErrorMessage(err), color: 'red' })
+        }
+      },
+    })
   }
 
   return (
@@ -113,7 +135,7 @@ export function PayeesTab() {
         <Button
           size="xs"
           leftSection={<IconPlus size={14} />}
-          onClick={openCreate}
+          onClick={() => openModal(null)}
         >
           新增收款人
         </Button>
@@ -155,7 +177,7 @@ export function PayeesTab() {
                 <Group gap={4} wrap="nowrap">
                   <ActionIcon
                     variant="subtle"
-                    onClick={() => openEdit(payee)}
+                    onClick={() => openModal(payee)}
                     aria-label="編輯收款人"
                   >
                     <IconEdit size={16} />
@@ -163,7 +185,7 @@ export function PayeesTab() {
                   <ActionIcon
                     variant="subtle"
                     color="red"
-                    onClick={() => setDeleting(payee)}
+                    onClick={() => handleDelete(payee)}
                     aria-label="刪除收款人"
                   >
                     <IconTrash size={16} />
@@ -174,52 +196,6 @@ export function PayeesTab() {
           ))}
         </Stack>
       )}
-
-      <Modal
-        opened={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? '編輯收款人' : '新增收款人'}
-        centered
-      >
-        <form onSubmit={form.onSubmit(handleSubmit)}>
-          <Stack gap="sm">
-            <TextInput
-              label="收款人名稱"
-              required
-              {...form.getInputProps('name')}
-            />
-            <Textarea
-              label="備註（選填）"
-              rows={2}
-              {...form.getInputProps('description')}
-            />
-            <Switch
-              label="啟用此收款人"
-              {...form.getInputProps('enabled', { type: 'checkbox' })}
-            />
-            <Group justify="flex-end" mt="xs">
-              <Button variant="default" onClick={() => setModalOpen(false)}>
-                取消
-              </Button>
-              <Button
-                type="submit"
-                loading={createPayee.isPending || updatePayee.isPending}
-              >
-                儲存
-              </Button>
-            </Group>
-          </Stack>
-        </form>
-      </Modal>
-
-      <ConfirmDeleteModal
-        opened={Boolean(deleting)}
-        title="刪除收款人"
-        message={`確定要刪除收款人「${deleting?.name ?? ''}」嗎？`}
-        loading={deletePayee.isPending}
-        onClose={() => setDeleting(null)}
-        onConfirm={handleDelete}
-      />
     </Stack>
   )
 }

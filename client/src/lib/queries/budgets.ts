@@ -5,6 +5,7 @@ import { buildQueryString, getCurrentUserId, queryKeys } from './keys'
 export interface BudgetProgressItem {
   budgetId: string
   name: string
+  color?: string
   amount: number
   currency: string
   period: BudgetPeriod

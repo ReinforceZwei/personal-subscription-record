@@ -81,7 +81,7 @@ function AnalyticsPage() {
   const { data: byCategory, isLoading: byCategoryLoading } =
     useAnalyticsByCategory(filters)
   const { data: budgetProgress, isLoading: budgetsLoading } =
-    useBudgetProgress()
+    useBudgetProgress({ asOf: toDate || undefined })
 
   const currencyOptions = useMemo(() => {
     const accountCurrencies = Array.from(

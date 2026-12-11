@@ -1,1 +1,4 @@
-export { TransactionModal, type TransactionModalProps } from './TransactionModal'
+export {
+  openTransactionModal,
+  type TransactionModalOptions,
+} from './TransactionModal'

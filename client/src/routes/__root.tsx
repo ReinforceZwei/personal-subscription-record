@@ -25,6 +25,7 @@ import {
   useMantineColorScheme,
 } from '@mantine/core'
 import { DatesProvider } from '@mantine/dates'
+import { ModalsProvider } from '@mantine/modals'
 import { Notifications } from '@mantine/notifications'
 import { QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -179,12 +180,14 @@ function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <MantineProvider colorSchemeManager={colorSchemeManager} theme={theme}>
         <DatesProvider settings={{ locale: 'zh-TW', firstDayOfWeek: 0 }}>
-          <Notifications position="top-right" />
-          {isLoginPage ? (
-            <Outlet />
-          ) : (
-            <AuthenticatedShell pathname={pathname} />
-          )}
+          <ModalsProvider>
+            <Notifications position="top-right" />
+            {isLoginPage ? (
+              <Outlet />
+            ) : (
+              <AuthenticatedShell pathname={pathname} />
+            )}
+          </ModalsProvider>
         </DatesProvider>
       </MantineProvider>
     </QueryClientProvider>

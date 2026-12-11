@@ -36,6 +36,7 @@ export interface Category extends BaseRecord {
   color: string
   icon: string
   weight: number
+  defaultAccountId?: string
   enabled: boolean
 }
 
@@ -91,6 +92,7 @@ export interface Template extends BaseRecord {
 export interface Budget extends BaseRecord {
   userId: string
   name: string
+  color?: string
   amount: number
   currency: string
   period: BudgetPeriod

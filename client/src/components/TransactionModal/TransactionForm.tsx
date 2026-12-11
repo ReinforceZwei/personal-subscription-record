@@ -1,13 +1,11 @@
 import { useMemo, useState } from 'react'
 import {
   Alert,
-  Button,
   Divider,
   FileInput,
   Group,
   MultiSelect,
   NumberInput,
-  ScrollArea,
   SegmentedControl,
   Select,
   SimpleGrid,
@@ -20,7 +18,8 @@ import { DateTimePicker } from '@mantine/dates'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { IconLink, IconPaperclip } from '@tabler/icons-react'
-import { CurrencyCalculatorModal } from '@/components/CurrencyCalculatorModal'
+import { openCurrencyCalculatorModal } from '@/components/CurrencyCalculatorModal'
+import { ModalFormLayout } from '@/components/ModalFormLayout'
 import { getCurrencyInfo, orderCurrencies } from '@/lib/currencies'
 import {
   formatCurrency,
@@ -46,8 +45,6 @@ import {
 import { AccountAmountField } from './AccountAmountField'
 import { ExistingAttachmentsList } from './ExistingAttachmentsList'
 import { PayeeCreatableSelect } from './PayeeCreatableSelect'
-
-type CalcTarget = 'from' | 'to' | null
 
 export interface TransactionFormProps {
   onClose: () => void
@@ -219,7 +216,6 @@ export function TransactionForm({
     },
   })
 
-  const [calcTarget, setCalcTarget] = useState<CalcTarget>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const selectedAccount = useMemo(
@@ -440,10 +436,23 @@ export function TransactionForm({
     }
   }
 
-  const calcToCurrency =
-    calcTarget === 'to'
-      ? selectedToAccount?.currency
-      : selectedAccount?.currency
+  const openCalculator = (target: 'from' | 'to') => {
+    const toCurrency =
+      target === 'to'
+        ? selectedToAccount?.currency
+        : selectedAccount?.currency
+    openCurrencyCalculatorModal({
+      initialFromCurrency: form.values.currency,
+      initialToCurrency: toCurrency,
+      initialAmount: numericAmount > 0 ? numericAmount : undefined,
+      onApply: (converted) => {
+        form.setFieldValue(
+          target === 'to' ? 'toAccountAmountMajor' : 'accountAmountMajor',
+          converted,
+        )
+      },
+    })
+  }
 
   const isSubmitting =
     createTransaction.isPending ||
@@ -467,77 +476,67 @@ export function TransactionForm({
         ? 'blue'
         : 'red'
 
-  return (
-    <>
-      <form
-        onSubmit={form.onSubmit(handleSubmit)}
+  const headerContent =
+    reimbursementFor || !isReimbursement ? (
+      <Stack
+        gap="xs"
+        px="md"
+        py="sm"
         style={{
-          display: 'flex',
-          flexDirection: 'column',
-          flex: 1,
-          minHeight: 0,
+          flexShrink: 0,
+          borderBottom: '1px solid var(--mantine-color-default-border)',
         }}
       >
-        {(reimbursementFor || !isReimbursement) && (
-          <Stack
-            gap="xs"
-            px="md"
-            py="sm"
-            style={{
-              flexShrink: 0,
-              borderBottom: '1px solid var(--mantine-color-default-border)',
-            }}
+        {reimbursementFor && (
+          <Alert
+            variant="light"
+            color="teal"
+            icon={<IconLink size={16} />}
+            title="關聯原始支出"
           >
-            {reimbursementFor && (
-              <Alert
-                variant="light"
-                color="teal"
-                icon={<IconLink size={16} />}
-                title="關聯原始支出"
-              >
-                <Text size="xs">
-                  {reimbursementFor.name || '未命名交易'}（
-                  {formatCurrency(
-                    reimbursementFor.amount,
-                    reimbursementFor.currency,
-                  )}
-                  ）
-                </Text>
-              </Alert>
-            )}
-
-            {!isReimbursement && (
-              <SegmentedControl
-                fullWidth
-                color={modeColor}
-                value={form.values.mode}
-                onChange={(val) =>
-                  form.setFieldValue('mode', val as TransactionMode)
-                }
-                data={
-                  isEditing
-                    ? [
-                        { label: '支出', value: 'expense' },
-                        { label: '收入', value: 'income' },
-                      ]
-                    : [
-                        { label: '支出', value: 'expense' },
-                        { label: '收入', value: 'income' },
-                        { label: '轉帳', value: 'transfer' },
-                      ]
-                }
-              />
-            )}
-          </Stack>
+            <Text size="xs">
+              {reimbursementFor.name || '未命名交易'}（
+              {formatCurrency(
+                reimbursementFor.amount,
+                reimbursementFor.currency,
+              )}
+              ）
+            </Text>
+          </Alert>
         )}
 
-        <ScrollArea.Autosize
-          style={{ flex: 1, minHeight: 0 }}
-          type="auto"
-          scrollbarSize={6}
-          offsetScrollbars
-        >
-          <Stack gap="sm" px="md" py="sm">
+        {!isReimbursement && (
+          <SegmentedControl
+            fullWidth
+            color={modeColor}
+            value={form.values.mode}
+            onChange={(val) =>
+              form.setFieldValue('mode', val as TransactionMode)
+            }
+            data={
+              isEditing
+                ? [
+                    { label: '支出', value: 'expense' },
+                    { label: '收入', value: 'income' },
+                  ]
+                : [
+                    { label: '支出', value: 'expense' },
+                    { label: '收入', value: 'income' },
+                    { label: '轉帳', value: 'transfer' },
+                  ]
+            }
+          />
+        )}
+      </Stack>
+    ) : undefined
+
+  return (
+    <ModalFormLayout
+      onSubmit={form.onSubmit(handleSubmit)}
+      onCancel={onClose}
+      loading={isSubmitting}
+      header={headerContent}
+    >
             <Group align="flex-end" gap="xs" wrap="nowrap">
               <Select
                 label="貨幣"
@@ -609,7 +608,7 @@ export function TransactionForm({
                   <AccountAmountField
                     label={`轉出帳戶折算金額 (${selectedAccount.currency})`}
                     currency={selectedAccount.currency}
-                    onOpenCalculator={() => setCalcTarget('from')}
+                    onOpenCalculator={() => openCalculator('from')}
                     {...form.getInputProps('accountAmountMajor')}
                   />
                 )}
@@ -618,7 +617,7 @@ export function TransactionForm({
                   <AccountAmountField
                     label={`轉入帳戶折算金額 (${selectedToAccount.currency})`}
                     currency={selectedToAccount.currency}
-                    onOpenCalculator={() => setCalcTarget('to')}
+                    onOpenCalculator={() => openCalculator('to')}
                     {...form.getInputProps('toAccountAmountMajor')}
                   />
                 )}
@@ -679,7 +678,7 @@ export function TransactionForm({
                   <AccountAmountField
                     label={`帳戶折算金額 (${selectedAccount.currency})`}
                     currency={selectedAccount.currency}
-                    onOpenCalculator={() => setCalcTarget('from')}
+                    onOpenCalculator={() => openCalculator('from')}
                     {...form.getInputProps('accountAmountMajor')}
                   />
                 )}
@@ -687,6 +686,7 @@ export function TransactionForm({
                 <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
                   <PayeeCreatableSelect
                     payees={enabledPayees}
+                    categoryId={form.values.categoryId || undefined}
                     value={form.values.payeeId}
                     onChange={(val) => form.setFieldValue('payeeId', val)}
                     onCreate={(payeeName) => createPayee.mutateAsync(payeeName)}
@@ -754,40 +754,6 @@ export function TransactionForm({
                 {errorMsg}
               </Text>
             )}
-          </Stack>
-        </ScrollArea.Autosize>
-
-        <Group
-          justify="flex-end"
-          px="md"
-          py="sm"
-          style={{
-            flexShrink: 0,
-            borderTop: '1px solid var(--mantine-color-default-border)',
-          }}
-        >
-          <Button variant="default" onClick={onClose}>
-            取消
-          </Button>
-          <Button type="submit" loading={isSubmitting}>
-            儲存
-          </Button>
-        </Group>
-      </form>
-
-      <CurrencyCalculatorModal
-        opened={calcTarget !== null}
-        onClose={() => setCalcTarget(null)}
-        initialFromCurrency={form.values.currency}
-        initialToCurrency={calcToCurrency}
-        initialAmount={numericAmount > 0 ? numericAmount : undefined}
-        onApply={(converted) => {
-          form.setFieldValue(
-            calcTarget === 'to' ? 'toAccountAmountMajor' : 'accountAmountMajor',
-            converted,
-          )
-        }}
-      />
-    </>
+    </ModalFormLayout>
   )
 }

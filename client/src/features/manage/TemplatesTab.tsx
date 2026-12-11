@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
   ActionIcon,
   Badge,
@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   Group,
-  Modal,
   MultiSelect,
   NumberInput,
   SegmentedControl,
@@ -19,15 +18,22 @@ import {
   TextInput,
 } from '@mantine/core'
 import { useForm } from '@mantine/form'
+import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react'
-import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal'
+import { openConfirmDeleteModal } from '@/components/ConfirmDeleteModal'
+import { ModalFormLayout } from '@/components/ModalFormLayout'
+import { MODAL_FORM_STYLES } from '@/components/modalStyles'
 import { orderCurrencies } from '@/lib/currencies'
 import {
   formatCurrency,
   fromMinorUnits,
   getCurrencyExponent,
   toMinorUnits,
+  type Account,
+  type Category,
+  type Payee,
+  type Tag,
   type Template,
   type TransactionType,
 } from '@/lib/pocketbase'
@@ -43,36 +49,26 @@ import {
 } from '@/lib/queries'
 import { getErrorMessage } from './constants'
 
-/**
- * Quick-entry transaction templates management tab.
- */
-export function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
-  const { data: templates = [], isLoading } = useTemplates()
-  const { data: accounts = [] } = useAccounts()
-  const { data: categories = [] } = useCategories()
-  const { data: payees = [] } = usePayees()
-  const { data: tags = [] } = useTags()
-
+function TemplateFormModal({
+  editing,
+  favCurrencies,
+  accounts,
+  categories,
+  payees,
+  tags,
+  onClose,
+}: {
+  editing: Template | null
+  favCurrencies: string[]
+  accounts: Account[]
+  categories: Category[]
+  payees: Payee[]
+  tags: Tag[]
+  onClose: () => void
+}) {
   const createTemplate = useCreateTemplate()
   const updateTemplate = useUpdateTemplate()
-  const deleteTemplate = useDeleteTemplate()
 
-  const sortedTemplates = useMemo(
-    () =>
-      [...templates].sort(
-        (a, b) => a.weight - b.weight || a.name.localeCompare(b.name),
-      ),
-    [templates],
-  )
-
-  const accountMap = useMemo(
-    () => Object.fromEntries(accounts.map((a) => [a.id, a])),
-    [accounts],
-  )
-  const categoryMap = useMemo(
-    () => Object.fromEntries(categories.map((c) => [c.id, c])),
-    [categories],
-  )
   const currencyOptions = useMemo(
     () =>
       orderCurrencies(favCurrencies).map((c) => ({
@@ -82,9 +78,7 @@ export function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
     [favCurrencies],
   )
 
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<Template | null>(null)
-  const [deleting, setDeleting] = useState<Template | null>(null)
+  const initialCurrency = editing?.currency || favCurrencies[0] || 'HKD'
 
   const form = useForm<{
     name: string
@@ -101,64 +95,23 @@ export function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
     enabled: boolean
   }>({
     initialValues: {
-      name: '',
-      type: 'expense',
-      transactionName: '',
-      transactionDescription: '',
-      currency: 'HKD',
-      amountMajor: 0,
-      accountId: '',
-      categoryId: '',
-      payeeId: '',
-      tagIds: [],
-      weight: 0,
-      enabled: true,
+      name: editing?.name ?? '',
+      type: editing?.type ?? 'expense',
+      transactionName: editing?.transactionName || '',
+      transactionDescription: editing?.transactionDescription || '',
+      currency: initialCurrency,
+      amountMajor: editing ? fromMinorUnits(editing.amount, initialCurrency) : 0,
+      accountId: editing?.accountId || '',
+      categoryId: editing?.categoryId || '',
+      payeeId: editing?.payeeId || '',
+      tagIds: editing?.tagIds ?? [],
+      weight: editing ? editing.weight : 0,
+      enabled: editing ? editing.enabled : true,
     },
     validate: {
       name: (val) => (!val.trim() ? '請輸入範本名稱' : null),
     },
   })
-
-  const openCreate = () => {
-    setEditing(null)
-    form.setValues({
-      name: '',
-      type: 'expense',
-      transactionName: '',
-      transactionDescription: '',
-      currency: favCurrencies[0] ?? 'HKD',
-      amountMajor: 0,
-      accountId: '',
-      categoryId: '',
-      payeeId: '',
-      tagIds: [],
-      weight: 0,
-      enabled: true,
-    })
-    form.clearErrors()
-    setModalOpen(true)
-  }
-
-  const openEdit = (tpl: Template) => {
-    const cur = tpl.currency || favCurrencies[0] || 'HKD'
-    setEditing(tpl)
-    form.setValues({
-      name: tpl.name,
-      type: tpl.type,
-      transactionName: tpl.transactionName || '',
-      transactionDescription: tpl.transactionDescription || '',
-      currency: cur,
-      amountMajor: fromMinorUnits(tpl.amount, cur),
-      accountId: tpl.accountId || '',
-      categoryId: tpl.categoryId || '',
-      payeeId: tpl.payeeId || '',
-      tagIds: tpl.tagIds ?? [],
-      weight: tpl.weight,
-      enabled: tpl.enabled,
-    })
-    form.clearErrors()
-    setModalOpen(true)
-  }
 
   const handleSubmit = async (values: typeof form.values) => {
     const numAmount =
@@ -191,21 +144,178 @@ export function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
         await createTemplate.mutateAsync(input)
         notifications.show({ message: '已新增範本', color: 'teal' })
       }
-      setModalOpen(false)
+      onClose()
     } catch (err) {
       notifications.show({ message: getErrorMessage(err), color: 'red' })
     }
   }
 
-  const handleDelete = async () => {
-    if (!deleting) return
-    try {
-      await deleteTemplate.mutateAsync(deleting.id)
-      notifications.show({ message: '已刪除範本', color: 'teal' })
-      setDeleting(null)
-    } catch (err) {
-      notifications.show({ message: getErrorMessage(err), color: 'red' })
-    }
+  return (
+    <ModalFormLayout
+      onSubmit={form.onSubmit(handleSubmit)}
+      onCancel={onClose}
+      loading={createTemplate.isPending || updateTemplate.isPending}
+    >
+      <TextInput
+        label="範本名稱"
+        required
+        {...form.getInputProps('name')}
+      />
+      <SegmentedControl
+        value={form.values.type}
+        onChange={(val) => form.setFieldValue('type', val as TransactionType)}
+        data={[
+          { label: '支出', value: 'expense' },
+          { label: '收入', value: 'income' },
+        ]}
+      />
+      <Group grow>
+        <Select
+          label="幣別"
+          searchable
+          data={currencyOptions}
+          {...form.getInputProps('currency')}
+          onChange={(val) => val && form.setFieldValue('currency', val)}
+        />
+        <NumberInput
+          label="預設金額"
+          min={0}
+          decimalScale={getCurrencyExponent(form.values.currency)}
+          {...form.getInputProps('amountMajor')}
+        />
+      </Group>
+      <TextInput
+        label="預設交易名稱"
+        {...form.getInputProps('transactionName')}
+      />
+      <Group grow>
+        <Select
+          label="預設帳戶"
+          placeholder="不指定"
+          searchable
+          clearable
+          data={accounts.map((a) => ({
+            value: a.id,
+            label: `${a.name} (${a.currency})`,
+          }))}
+          {...form.getInputProps('accountId')}
+          value={form.values.accountId || null}
+          onChange={(val) => form.setFieldValue('accountId', val ?? '')}
+        />
+        <Select
+          label="預設分類"
+          placeholder="不指定"
+          searchable
+          clearable
+          data={categories.map((c) => ({
+            value: c.id,
+            label: c.name,
+          }))}
+          {...form.getInputProps('categoryId')}
+          value={form.values.categoryId || null}
+          onChange={(val) => form.setFieldValue('categoryId', val ?? '')}
+        />
+      </Group>
+      <Select
+        label="預設收款人"
+        placeholder="不指定"
+        searchable
+        clearable
+        data={payees.map((p) => ({
+          value: p.id,
+          label: p.name,
+        }))}
+        {...form.getInputProps('payeeId')}
+        value={form.values.payeeId || null}
+        onChange={(val) => form.setFieldValue('payeeId', val ?? '')}
+      />
+      <MultiSelect
+        label="預設標籤"
+        placeholder="選擇標籤"
+        searchable
+        clearable
+        data={tags.map((t) => ({ value: t.id, label: t.name }))}
+        {...form.getInputProps('tagIds')}
+      />
+      <NumberInput
+        label="排序權重"
+        allowDecimal={false}
+        {...form.getInputProps('weight')}
+      />
+      <Textarea
+        label="預設備註"
+        rows={2}
+        {...form.getInputProps('transactionDescription')}
+      />
+      <Switch
+        label="啟用此範本"
+        {...form.getInputProps('enabled', { type: 'checkbox' })}
+      />
+    </ModalFormLayout>
+  )
+}
+
+/**
+ * Quick-entry transaction templates management tab.
+ */
+export function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
+  const { data: templates = [], isLoading } = useTemplates()
+  const { data: accounts = [] } = useAccounts()
+  const { data: categories = [] } = useCategories()
+  const { data: payees = [] } = usePayees()
+  const { data: tags = [] } = useTags()
+  const deleteTemplate = useDeleteTemplate()
+
+  const sortedTemplates = useMemo(
+    () =>
+      [...templates].sort(
+        (a, b) => a.weight - b.weight || a.name.localeCompare(b.name),
+      ),
+    [templates],
+  )
+
+  const accountMap = useMemo(
+    () => Object.fromEntries(accounts.map((a) => [a.id, a])),
+    [accounts],
+  )
+  const categoryMap = useMemo(
+    () => Object.fromEntries(categories.map((c) => [c.id, c])),
+    [categories],
+  )
+
+  const openModal = (editing: Template | null) => {
+    const id = modals.open({
+      title: editing ? '編輯範本' : '新增範本',
+      centered: true,
+      size: 'md',
+      styles: MODAL_FORM_STYLES,
+      children: (
+        <TemplateFormModal
+          editing={editing}
+          favCurrencies={favCurrencies}
+          accounts={accounts}
+          categories={categories}
+          payees={payees}
+          tags={tags}
+          onClose={() => modals.close(id)}
+        />
+      ),
+    })
+  }
+
+  const handleDelete = (tpl: Template) => {
+    openConfirmDeleteModal({
+      title: '刪除範本',
+      message: `確定要刪除範本「${tpl.name}」嗎？`,
+      onConfirm: async () => {
+        try {
+          await deleteTemplate.mutateAsync(tpl.id)
+          notifications.show({ message: '已刪除範本', color: 'teal' })
+        } catch (err) {
+          notifications.show({ message: getErrorMessage(err), color: 'red' })
+        }
+      },
+    })
   }
 
   return (
@@ -217,7 +327,7 @@ export function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
         <Button
           size="xs"
           leftSection={<IconPlus size={14} />}
-          onClick={openCreate}
+          onClick={() => openModal(null)}
         >
           新增範本
         </Button>
@@ -279,7 +389,7 @@ export function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
                   <Group gap={4} wrap="nowrap">
                     <ActionIcon
                       variant="subtle"
-                      onClick={() => openEdit(tpl)}
+                      onClick={() => openModal(tpl)}
                       aria-label="編輯範本"
                     >
                       <IconEdit size={16} />
@@ -287,7 +397,7 @@ export function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
                     <ActionIcon
                       variant="subtle"
                       color="red"
-                      onClick={() => setDeleting(tpl)}
+                      onClick={() => handleDelete(tpl)}
                       aria-label="刪除範本"
                     >
                       <IconTrash size={16} />
@@ -299,136 +409,6 @@ export function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
           })}
         </Stack>
       )}
-
-      <Modal
-        opened={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? '編輯範本' : '新增範本'}
-        centered
-        size="md"
-      >
-        <form onSubmit={form.onSubmit(handleSubmit)}>
-          <Stack gap="sm">
-            <TextInput
-              label="範本名稱"
-              required
-              {...form.getInputProps('name')}
-            />
-            <SegmentedControl
-              value={form.values.type}
-              onChange={(val) =>
-                form.setFieldValue('type', val as TransactionType)
-              }
-              data={[
-                { label: '支出', value: 'expense' },
-                { label: '收入', value: 'income' },
-              ]}
-            />
-            <Group grow>
-              <Select
-                label="幣別"
-                searchable
-                data={currencyOptions}
-                {...form.getInputProps('currency')}
-                onChange={(val) => val && form.setFieldValue('currency', val)}
-              />
-              <NumberInput
-                label="預設金額"
-                min={0}
-                decimalScale={getCurrencyExponent(form.values.currency)}
-                {...form.getInputProps('amountMajor')}
-              />
-            </Group>
-            <TextInput
-              label="預設交易名稱"
-              {...form.getInputProps('transactionName')}
-            />
-            <Group grow>
-              <Select
-                label="預設帳戶"
-                placeholder="不指定"
-                searchable
-                clearable
-                data={accounts.map((a) => ({
-                  value: a.id,
-                  label: `${a.name} (${a.currency})`,
-                }))}
-                {...form.getInputProps('accountId')}
-                value={form.values.accountId || null}
-                onChange={(val) => form.setFieldValue('accountId', val ?? '')}
-              />
-              <Select
-                label="預設分類"
-                placeholder="不指定"
-                searchable
-                clearable
-                data={categories.map((c) => ({
-                  value: c.id,
-                  label: c.name,
-                }))}
-                {...form.getInputProps('categoryId')}
-                value={form.values.categoryId || null}
-                onChange={(val) => form.setFieldValue('categoryId', val ?? '')}
-              />
-            </Group>
-            <Select
-              label="預設收款人"
-              placeholder="不指定"
-              searchable
-              clearable
-              data={payees.map((p) => ({
-                value: p.id,
-                label: p.name,
-              }))}
-              {...form.getInputProps('payeeId')}
-              value={form.values.payeeId || null}
-              onChange={(val) => form.setFieldValue('payeeId', val ?? '')}
-            />
-            <MultiSelect
-              label="預設標籤"
-              placeholder="選擇標籤"
-              searchable
-              clearable
-              data={tags.map((t) => ({ value: t.id, label: t.name }))}
-              {...form.getInputProps('tagIds')}
-            />
-            <NumberInput
-              label="排序權重"
-              allowDecimal={false}
-              {...form.getInputProps('weight')}
-            />
-            <Textarea
-              label="預設備註"
-              rows={2}
-              {...form.getInputProps('transactionDescription')}
-            />
-            <Switch
-              label="啟用此範本"
-              {...form.getInputProps('enabled', { type: 'checkbox' })}
-            />
-            <Group justify="flex-end" mt="xs">
-              <Button variant="default" onClick={() => setModalOpen(false)}>
-                取消
-              </Button>
-              <Button
-                type="submit"
-                loading={createTemplate.isPending || updateTemplate.isPending}
-              >
-                儲存
-              </Button>
-            </Group>
-          </Stack>
-        </form>
-      </Modal>
-
-      <ConfirmDeleteModal
-        opened={Boolean(deleting)}
-        title="刪除範本"
-        message={`確定要刪除範本「${deleting?.name ?? ''}」嗎？`}
-        loading={deleteTemplate.isPending}
-        onClose={() => setDeleting(null)}
-        onConfirm={handleDelete}
-      />
     </Stack>
   )
 }

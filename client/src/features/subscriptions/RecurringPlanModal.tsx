@@ -1,8 +1,7 @@
+/* eslint-disable react-refresh/only-export-components */
 import { useMemo, useState } from 'react'
 import {
-  Button,
   Group,
-  Modal,
   MultiSelect,
   NumberInput,
   Paper,
@@ -16,8 +15,11 @@ import {
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
+import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import dayjs from 'dayjs'
+import { ModalFormLayout } from '@/components/ModalFormLayout'
+import { MODAL_FORM_STYLES } from '@/components/modalStyles'
 import { getCurrencyInfo, orderCurrencies } from '@/lib/currencies'
 import {
   fromMinorUnits,
@@ -267,8 +269,11 @@ function RecurringPlanForm({
   }
 
   return (
-    <form onSubmit={form.onSubmit(handleSubmit)}>
-      <Stack gap="sm">
+    <ModalFormLayout
+      onSubmit={form.onSubmit(handleSubmit)}
+      onCancel={onClose}
+      loading={createPlan.isPending || updatePlan.isPending}
+    >
         <SegmentedControl
           fullWidth
           value={form.values.type}
@@ -471,60 +476,31 @@ function RecurringPlanForm({
             {errorMsg}
           </Text>
         )}
-
-        <Group justify="flex-end" mt="xs">
-          <Button variant="default" onClick={onClose}>
-            取消
-          </Button>
-          <Button
-            type="submit"
-            loading={createPlan.isPending || updatePlan.isPending}
-          >
-            儲存
-          </Button>
-        </Group>
-      </Stack>
-    </form>
+    </ModalFormLayout>
   )
 }
 
-export interface RecurringPlanModalProps extends PlanFormProps {
-  opened: boolean
-}
+export type RecurringPlanModalOptions = Omit<PlanFormProps, 'onClose'>
 
 /**
- * Modal for creating or editing a recurring transaction plan.
+ * Opens modal for creating or editing a recurring transaction plan.
  */
-export function RecurringPlanModal({
-  opened,
-  editingPlan,
-  accounts,
-  categories,
-  payees,
-  tags,
-  favCurrencies,
-  onClose,
-}: RecurringPlanModalProps) {
-  return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={editingPlan ? '編輯週期計畫' : '新增週期計畫'}
-      size="md"
-      centered
-    >
-      {opened && (
-        <RecurringPlanForm
-          key={editingPlan?.id ?? 'new'}
-          editingPlan={editingPlan}
-          accounts={accounts}
-          categories={categories}
-          payees={payees}
-          tags={tags}
-          favCurrencies={favCurrencies}
-          onClose={onClose}
-        />
-      )}
-    </Modal>
-  )
+export function openRecurringPlanModal(options: RecurringPlanModalOptions) {
+  const id = modals.open({
+    title: options.editingPlan ? '編輯週期計畫' : '新增週期計畫',
+    size: 'md',
+    centered: true,
+    styles: MODAL_FORM_STYLES,
+    children: (
+      <RecurringPlanForm
+        editingPlan={options.editingPlan}
+        accounts={options.accounts}
+        categories={options.categories}
+        payees={options.payees}
+        tags={options.tags}
+        favCurrencies={options.favCurrencies}
+        onClose={() => modals.close(id)}
+      />
+    ),
+  })
 }

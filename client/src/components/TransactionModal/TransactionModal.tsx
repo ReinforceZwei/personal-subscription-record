@@ -1,5 +1,7 @@
+/* eslint-disable react-refresh/only-export-components */
 import { useMemo } from 'react'
-import { Modal } from '@mantine/core'
+import { modals } from '@mantine/modals'
+import { MODAL_FORM_STYLES } from '@/components/modalStyles'
 import type { Category, Template, Transaction } from '@/lib/pocketbase'
 import {
   useAccounts,
@@ -11,9 +13,7 @@ import {
 import type { TransactionMode } from '@/lib/transaction'
 import { TransactionForm } from './TransactionForm'
 
-export interface TransactionModalProps {
-  opened: boolean
-  onClose: () => void
+export interface TransactionModalOptions {
   initialMode?: TransactionMode
   initialTemplate?: Template | null
   initialCategory?: Category | null
@@ -21,18 +21,14 @@ export interface TransactionModalProps {
   reimbursementFor?: Transaction | null
 }
 
-/**
- * Modal wrapper for creating, editing, transferring, or reimbursing transactions.
- */
-export function TransactionModal({
-  opened,
+function TransactionModalContent({
   onClose,
   initialMode = 'expense',
   initialTemplate = null,
   initialCategory = null,
   editingTransaction = null,
   reimbursementFor = null,
-}: TransactionModalProps) {
+}: TransactionModalOptions & { onClose: () => void }) {
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
   const { data: tags = [] } = useTags()
@@ -57,7 +53,35 @@ export function TransactionModal({
     [userSettings?.favCurrencies],
   )
 
-  const modalTitle = editingTransaction
+  return (
+    <TransactionForm
+      onClose={onClose}
+      initialMode={initialMode}
+      initialTemplate={initialTemplate}
+      initialCategory={initialCategory}
+      editingTransaction={editingTransaction}
+      reimbursementFor={reimbursementFor}
+      enabledAccounts={enabledAccounts}
+      enabledCategories={enabledCategories}
+      enabledTags={enabledTags}
+      enabledPayees={enabledPayees}
+      allAccounts={accounts}
+      favCurrencies={favCurrencies}
+    />
+  )
+}
+
+/**
+ * Opens the transaction modal for creating, editing, transferring, or reimbursing.
+ */
+export function openTransactionModal(options: TransactionModalOptions = {}) {
+  const {
+    editingTransaction = null,
+    reimbursementFor = null,
+    initialTemplate = null,
+  } = options
+
+  const title = editingTransaction
     ? '編輯交易'
     : reimbursementFor
       ? '關聯還款'
@@ -65,50 +89,16 @@ export function TransactionModal({
         ? `記帳：${initialTemplate.name}`
         : '新增記帳'
 
-  return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={modalTitle}
-      size={540}
-      centered
-      styles={{
-        content: {
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        },
-        header: {
-          flexShrink: 0,
-          borderBottom: '1px solid var(--mantine-color-default-border)',
-        },
-        body: {
-          display: 'flex',
-          flexDirection: 'column',
-          flex: 1,
-          minHeight: 0,
-          overflow: 'hidden',
-          padding: 0,
-        },
-      }}
-    >
-      {opened && (
-        <TransactionForm
-          key={`${initialMode}-${initialTemplate?.id ?? ''}-${initialCategory?.id ?? ''}-${editingTransaction?.id ?? ''}-${reimbursementFor?.id ?? ''}`}
-          onClose={onClose}
-          initialMode={initialMode}
-          initialTemplate={initialTemplate}
-          initialCategory={initialCategory}
-          editingTransaction={editingTransaction}
-          reimbursementFor={reimbursementFor}
-          enabledAccounts={enabledAccounts}
-          enabledCategories={enabledCategories}
-          enabledTags={enabledTags}
-          enabledPayees={enabledPayees}
-          allAccounts={accounts}
-          favCurrencies={favCurrencies}
-        />
-      )}
-    </Modal>
-  )
+  const id = modals.open({
+    title,
+    size: 540,
+    centered: true,
+    styles: MODAL_FORM_STYLES,
+    children: (
+      <TransactionModalContent
+        onClose={() => modals.close(id)}
+        {...options}
+      />
+    ),
+  })
 }

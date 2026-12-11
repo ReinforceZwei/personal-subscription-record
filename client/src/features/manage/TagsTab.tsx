@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   ActionIcon,
   Badge,
@@ -7,7 +6,6 @@ import {
   ColorInput,
   ColorSwatch,
   Group,
-  Modal,
   Skeleton,
   Stack,
   Switch,
@@ -15,9 +13,12 @@ import {
   TextInput,
 } from '@mantine/core'
 import { useForm } from '@mantine/form'
+import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react'
-import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal'
+import { openConfirmDeleteModal } from '@/components/ConfirmDeleteModal'
+import { ModalFormLayout } from '@/components/ModalFormLayout'
+import { MODAL_FORM_STYLES } from '@/components/modalStyles'
 import type { Tag } from '@/lib/pocketbase'
 import {
   useCreateTag,
@@ -27,51 +28,26 @@ import {
 } from '@/lib/queries'
 import { COLOR_SWATCHES, getErrorMessage } from './constants'
 
-/**
- * Tags management tab: list, create, edit, and delete tags.
- */
-export function TagsTab() {
-  const { data: tags = [], isLoading } = useTags()
+function TagFormModal({
+  editing,
+  onClose,
+}: {
+  editing: Tag | null
+  onClose: () => void
+}) {
   const createTag = useCreateTag()
   const updateTag = useUpdateTag()
-  const deleteTag = useDeleteTag()
-
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<Tag | null>(null)
-  const [deleting, setDeleting] = useState<Tag | null>(null)
 
   const form = useForm({
     initialValues: {
-      name: '',
-      color: '#7950f2',
-      enabled: true,
+      name: editing?.name ?? '',
+      color: editing?.color || '#7950f2',
+      enabled: editing ? editing.enabled : true,
     },
     validate: {
       name: (val) => (!val.trim() ? '請輸入標籤名稱' : null),
     },
   })
-
-  const openCreate = () => {
-    setEditing(null)
-    form.setValues({
-      name: '',
-      color: '#7950f2',
-      enabled: true,
-    })
-    form.clearErrors()
-    setModalOpen(true)
-  }
-
-  const openEdit = (tag: Tag) => {
-    setEditing(tag)
-    form.setValues({
-      name: tag.name,
-      color: tag.color || '#7950f2',
-      enabled: tag.enabled,
-    })
-    form.clearErrors()
-    setModalOpen(true)
-  }
 
   const handleSubmit = async (values: typeof form.values) => {
     try {
@@ -87,21 +63,67 @@ export function TagsTab() {
         await createTag.mutateAsync(input)
         notifications.show({ message: '已新增標籤', color: 'teal' })
       }
-      setModalOpen(false)
+      onClose()
     } catch (err) {
       notifications.show({ message: getErrorMessage(err), color: 'red' })
     }
   }
 
-  const handleDelete = async () => {
-    if (!deleting) return
-    try {
-      await deleteTag.mutateAsync(deleting.id)
-      notifications.show({ message: '已刪除標籤', color: 'teal' })
-      setDeleting(null)
-    } catch (err) {
-      notifications.show({ message: getErrorMessage(err), color: 'red' })
-    }
+  return (
+    <ModalFormLayout
+      onSubmit={form.onSubmit(handleSubmit)}
+      onCancel={onClose}
+      loading={createTag.isPending || updateTag.isPending}
+    >
+      <TextInput
+        label="標籤名稱"
+        required
+        {...form.getInputProps('name')}
+      />
+      <ColorInput
+        label="顏色"
+        swatches={COLOR_SWATCHES}
+        {...form.getInputProps('color')}
+      />
+      <Switch
+        label="啟用此標籤"
+        {...form.getInputProps('enabled', { type: 'checkbox' })}
+      />
+    </ModalFormLayout>
+  )
+}
+
+/**
+ * Tags management tab: list, create, edit, and delete tags.
+ */
+export function TagsTab() {
+  const { data: tags = [], isLoading } = useTags()
+  const deleteTag = useDeleteTag()
+
+  const openModal = (editing: Tag | null) => {
+    const id = modals.open({
+      title: editing ? '編輯標籤' : '新增標籤',
+      centered: true,
+      styles: MODAL_FORM_STYLES,
+      children: (
+        <TagFormModal editing={editing} onClose={() => modals.close(id)} />
+      ),
+    })
+  }
+
+  const handleDelete = (tag: Tag) => {
+    openConfirmDeleteModal({
+      title: '刪除標籤',
+      message: `確定要刪除標籤「${tag.name}」嗎？`,
+      onConfirm: async () => {
+        try {
+          await deleteTag.mutateAsync(tag.id)
+          notifications.show({ message: '已刪除標籤', color: 'teal' })
+        } catch (err) {
+          notifications.show({ message: getErrorMessage(err), color: 'red' })
+        }
+      },
+    })
   }
 
   return (
@@ -113,7 +135,7 @@ export function TagsTab() {
         <Button
           size="xs"
           leftSection={<IconPlus size={14} />}
-          onClick={openCreate}
+          onClick={() => openModal(null)}
         >
           新增標籤
         </Button>
@@ -153,7 +175,7 @@ export function TagsTab() {
                 <Group gap={4} wrap="nowrap">
                   <ActionIcon
                     variant="subtle"
-                    onClick={() => openEdit(tag)}
+                    onClick={() => openModal(tag)}
                     aria-label="編輯標籤"
                   >
                     <IconEdit size={16} />
@@ -161,7 +183,7 @@ export function TagsTab() {
                   <ActionIcon
                     variant="subtle"
                     color="red"
-                    onClick={() => setDeleting(tag)}
+                    onClick={() => handleDelete(tag)}
                     aria-label="刪除標籤"
                   >
                     <IconTrash size={16} />
@@ -172,52 +194,6 @@ export function TagsTab() {
           ))}
         </Stack>
       )}
-
-      <Modal
-        opened={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? '編輯標籤' : '新增標籤'}
-        centered
-      >
-        <form onSubmit={form.onSubmit(handleSubmit)}>
-          <Stack gap="sm">
-            <TextInput
-              label="標籤名稱"
-              required
-              {...form.getInputProps('name')}
-            />
-            <ColorInput
-              label="顏色"
-              swatches={COLOR_SWATCHES}
-              {...form.getInputProps('color')}
-            />
-            <Switch
-              label="啟用此標籤"
-              {...form.getInputProps('enabled', { type: 'checkbox' })}
-            />
-            <Group justify="flex-end" mt="xs">
-              <Button variant="default" onClick={() => setModalOpen(false)}>
-                取消
-              </Button>
-              <Button
-                type="submit"
-                loading={createTag.isPending || updateTag.isPending}
-              >
-                儲存
-              </Button>
-            </Group>
-          </Stack>
-        </form>
-      </Modal>
-
-      <ConfirmDeleteModal
-        opened={Boolean(deleting)}
-        title="刪除標籤"
-        message={`確定要刪除標籤「${deleting?.name ?? ''}」嗎？`}
-        loading={deleteTag.isPending}
-        onClose={() => setDeleting(null)}
-        onConfirm={handleDelete}
-      />
     </Stack>
   )
 }

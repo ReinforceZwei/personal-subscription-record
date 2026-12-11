@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import {
   ActionIcon,
+  Anchor,
+  Box,
   Combobox,
   Group,
   InputBase,
@@ -10,9 +12,11 @@ import {
 import { notifications } from '@mantine/notifications'
 import { IconPlus } from '@tabler/icons-react'
 import type { Payee } from '@/lib/pocketbase'
+import { usePayeeSuggestions } from '@/lib/queries'
 
 export interface PayeeCreatableSelectProps {
   payees: Payee[]
+  categoryId?: string
   value: string
   onChange: (payeeId: string) => void
   onCreate: (name: string) => Promise<Payee>
@@ -20,10 +24,11 @@ export interface PayeeCreatableSelectProps {
 }
 
 /**
- * Searchable payee combobox with inline creation of new payees.
+ * Searchable payee combobox with category-based usage suggestions and inline creation.
  */
 export function PayeeCreatableSelect({
   payees,
+  categoryId,
   value,
   onChange,
   onCreate,
@@ -32,6 +37,16 @@ export function PayeeCreatableSelect({
   const combobox = useCombobox({
     onDropdownClose: () => combobox.resetSelectedOption(),
   })
+
+  const [showAll, setShowAll] = useState(false)
+  const [prevCategoryId, setPrevCategoryId] = useState(categoryId)
+  if (categoryId !== prevCategoryId) {
+    setPrevCategoryId(categoryId)
+    setShowAll(false)
+  }
+
+  const effectiveCategoryId = showAll ? undefined : categoryId
+  const { data: suggestionsData } = usePayeeSuggestions(effectiveCategoryId)
 
   const selectedPayee = payees.find((p) => p.id === value)
   const [search, setSearch] = useState('')
@@ -43,7 +58,10 @@ export function PayeeCreatableSelect({
     (p) => p.name.toLowerCase() === trimmedSearch.toLowerCase(),
   )
 
-  const filtered = payees.filter((p) =>
+  const sourceList: Array<{ id: string; name: string; count?: number }> =
+    suggestionsData?.items ?? payees
+
+  const filtered = sourceList.filter((p) =>
     p.name.toLowerCase().includes(trimmedSearch.toLowerCase()),
   )
 
@@ -131,7 +149,16 @@ export function PayeeCreatableSelect({
         <Combobox.Options mah={200} style={{ overflowY: 'auto' }}>
           {filtered.map((item) => (
             <Combobox.Option value={item.id} key={item.id}>
-              {item.name}
+              <Group justify="space-between" gap="xs" wrap="nowrap">
+                <Text size="sm" truncate>
+                  {item.name}
+                </Text>
+                {item.count !== undefined && item.count > 0 && (
+                  <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+                    {item.count} 次
+                  </Text>
+                )}
+              </Group>
             </Combobox.Option>
           ))}
           {!exactMatch && trimmedSearch.length > 0 && (
@@ -143,9 +170,32 @@ export function PayeeCreatableSelect({
             </Combobox.Option>
           )}
           {filtered.length === 0 && trimmedSearch.length === 0 && (
-            <Combobox.Empty>無交易對象</Combobox.Empty>
+            <Combobox.Empty>
+              {categoryId && !showAll ? '此分類尚無常用交易對象' : '無交易對象'}
+            </Combobox.Empty>
           )}
         </Combobox.Options>
+        {categoryId && (
+          <Box
+            px="xs"
+            py={6}
+            style={{
+              borderTop: '1px solid var(--mantine-color-default-border)',
+            }}
+          >
+            <Anchor
+              component="button"
+              type="button"
+              size="xs"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                setShowAll((v) => !v)
+              }}
+            >
+              {showAll ? '僅顯示此分類常用對象' : '顯示全部交易對象'}
+            </Anchor>
+          </Box>
+        )}
       </Combobox.Dropdown>
     </Combobox>
   )

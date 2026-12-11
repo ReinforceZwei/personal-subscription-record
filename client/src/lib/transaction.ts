@@ -264,7 +264,7 @@ export function toTransactionFormDefaults(options: {
       mode,
       amountMajor: '',
       currency: defaultCurrency,
-      accountId: defaultAccountId,
+      accountId: category.defaultAccountId || defaultAccountId,
       toAccountId: '',
       accountAmountMajor: '',
       toAccountAmountMajor: '',

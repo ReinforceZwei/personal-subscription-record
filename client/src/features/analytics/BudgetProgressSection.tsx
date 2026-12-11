@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Card,
+  ColorSwatch,
   Group,
   Progress,
   SimpleGrid,
@@ -58,7 +59,11 @@ export function BudgetProgressSection({
           {items.map((item) => {
             const isOver = item.percent > 100
             const isNear = item.percent >= 80 && item.percent <= 100
-            const progressColor = isOver ? 'red' : isNear ? 'orange' : 'blue'
+            const progressColor = isOver
+              ? 'red'
+              : isNear
+                ? 'orange'
+                : item.color || 'blue'
 
             return (
               <Card key={item.budgetId} withBorder p="md" radius="md">
@@ -66,6 +71,13 @@ export function BudgetProgressSection({
                   <Group justify="space-between" align="flex-start">
                     <Box>
                       <Group gap="xs">
+                        {item.color && (
+                          <ColorSwatch
+                            color={item.color}
+                            size={12}
+                            withShadow={false}
+                          />
+                        )}
                         <Text fw={600}>{item.name}</Text>
                         <Badge size="xs" variant="light">
                           {BUDGET_PERIOD_LABELS[item.period] ?? item.period}

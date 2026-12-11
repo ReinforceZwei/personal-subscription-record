@@ -6,8 +6,8 @@ import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { IconPlus } from '@tabler/icons-react'
 import dayjs from 'dayjs'
-import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal'
-import { TransactionModal } from '@/components/TransactionModal'
+import { openConfirmDeleteModal } from '@/components/ConfirmDeleteModal'
+import { openTransactionModal } from '@/components/TransactionModal'
 import { AttachmentPreviewModal } from '@/features/transactions/AttachmentPreviewModal'
 import { TransactionFiltersCard } from '@/features/transactions/TransactionFiltersCard'
 import { TransactionList } from '@/features/transactions/TransactionList'
@@ -146,58 +146,49 @@ function TransactionsPage() {
     setPage(1)
   }
 
-  const [txModalOpen, setTxModalOpen] = useState(false)
-  const [editingTx, setEditingTx] = useState<Transaction | null>(null)
-  const [reimbursementTx, setReimbursementTx] = useState<Transaction | null>(
-    null,
-  )
   const [previewTx, setPreviewTx] = useState<Transaction | null>(null)
-  const [deletingTx, setDeletingTx] = useState<Transaction | null>(null)
 
   const openCreateModal = () => {
-    setEditingTx(null)
-    setReimbursementTx(null)
-    setTxModalOpen(true)
+    openTransactionModal()
   }
 
   const openEditModal = (tx: Transaction) => {
-    setReimbursementTx(null)
-    setEditingTx(tx)
-    setTxModalOpen(true)
+    openTransactionModal({ editingTransaction: tx })
   }
 
   const openReimbursementModal = (tx: Transaction) => {
-    setEditingTx(null)
-    setReimbursementTx(tx)
-    setTxModalOpen(true)
+    openTransactionModal({ reimbursementFor: tx })
   }
 
-  const handleConfirmDelete = async () => {
-    if (!deletingTx) return
-    try {
-      await deleteTransaction.mutateAsync(deletingTx.id)
-      notifications.show({
-        title: '已刪除',
-        message: '已刪除交易紀錄',
-        color: 'teal',
-      })
-      setDeletingTx(null)
-    } catch {
-      notifications.show({
-        title: '刪除失敗',
-        message: '無法刪除此交易紀錄，請稍後再試。',
-        color: 'red',
-      })
-    }
-  }
+  const handleDelete = (tx: Transaction) => {
+    const deleteTargetName =
+      tx.name || categoryMap[tx.categoryId ?? '']?.name || '未命名交易'
+    const deleteTargetAmount = formatCurrency(tx.amount, tx.currency)
 
-  const deleteTargetName =
-    deletingTx?.name ||
-    categoryMap[deletingTx?.categoryId ?? '']?.name ||
-    '未命名交易'
-  const deleteTargetAmount = deletingTx
-    ? formatCurrency(deletingTx.amount, deletingTx.currency)
-    : ''
+    openConfirmDeleteModal({
+      title: '確認刪除交易',
+      message: `確定要刪除「${deleteTargetName}」（${deleteTargetAmount}）嗎？此操作無法復原。`,
+      warning: tx.transferGroupId
+        ? '注意：此筆為轉帳紀錄，僅會刪除單側交易，另一側轉帳紀錄需另行處理。'
+        : undefined,
+      onConfirm: async () => {
+        try {
+          await deleteTransaction.mutateAsync(tx.id)
+          notifications.show({
+            title: '已刪除',
+            message: '已刪除交易紀錄',
+            color: 'teal',
+          })
+        } catch {
+          notifications.show({
+            title: '刪除失敗',
+            message: '無法刪除此交易紀錄，請稍後再試。',
+            color: 'red',
+          })
+        }
+      },
+    })
+  }
 
   return (
     <Container size="md" py="md">
@@ -273,38 +264,13 @@ function TransactionsPage() {
           onPreviewAttachments={setPreviewTx}
           onReimbursement={openReimbursementModal}
           onEdit={openEditModal}
-          onDelete={setDeletingTx}
+          onDelete={handleDelete}
         />
       </Stack>
-
-      <TransactionModal
-        opened={txModalOpen}
-        onClose={() => {
-          setTxModalOpen(false)
-          setEditingTx(null)
-          setReimbursementTx(null)
-        }}
-        editingTransaction={editingTx}
-        reimbursementFor={reimbursementTx}
-      />
 
       <AttachmentPreviewModal
         transaction={previewTx}
         onClose={() => setPreviewTx(null)}
-      />
-
-      <ConfirmDeleteModal
-        opened={deletingTx !== null}
-        title="確認刪除交易"
-        message={`確定要刪除「${deleteTargetName}」（${deleteTargetAmount}）嗎？此操作無法復原。`}
-        warning={
-          deletingTx?.transferGroupId
-            ? '注意：此筆為轉帳紀錄，僅會刪除單側交易，另一側轉帳紀錄需另行處理。'
-            : undefined
-        }
-        loading={deleteTransaction.isPending}
-        onClose={() => setDeletingTx(null)}
-        onConfirm={handleConfirmDelete}
       />
     </Container>
   )
