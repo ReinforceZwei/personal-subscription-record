@@ -13,7 +13,6 @@ import {
   Text,
   Tooltip,
 } from '@mantine/core'
-import { useLocalStorage } from '@mantine/hooks'
 import {
   IconAlertCircle,
   IconArrowsUpDown,
@@ -21,9 +20,13 @@ import {
   IconCopy,
 } from '@tabler/icons-react'
 import {
+  CALC_DEST_CURRENCY_KEY,
+  CALC_SOURCE_CURRENCY_KEY,
   convertCurrency,
   getCurrencyInfo,
   orderCurrencies,
+  resolveCalculatorCurrencies,
+  saveCalculatorCurrency,
 } from '@/lib/currencies'
 import { getCurrencyExponent } from '@/lib/pocketbase'
 import { useCurrencyRates, useUserSettings } from '@/lib/queries'
@@ -52,20 +55,21 @@ function CurrencyCalculatorForm({
     [userSettings?.favCurrencies],
   )
 
-  const [storedSource, setStoredSource] = useLocalStorage({
-    key: 'calc_last_currency_source',
-    defaultValue: 'HKD',
-  })
-  const [storedDest, setStoredDest] = useLocalStorage({
-    key: 'calc_last_currency_dest',
-    defaultValue: 'JPY',
-  })
-
   const [source, setSource] = useState(
-    () => initialFromCurrency || storedSource || favCurrencies[0] || 'HKD',
+    () =>
+      resolveCalculatorCurrencies({
+        initialFromCurrency,
+        initialToCurrency,
+        favCurrencies,
+      }).source,
   )
   const [dest, setDest] = useState(
-    () => initialToCurrency || storedDest || favCurrencies[1] || 'JPY',
+    () =>
+      resolveCalculatorCurrencies({
+        initialFromCurrency,
+        initialToCurrency,
+        favCurrencies,
+      }).dest,
   )
   const [amount, setAmount] = useState<number | string>(() =>
     initialAmount !== undefined && initialAmount > 0 ? initialAmount : '',
@@ -97,7 +101,7 @@ function CurrencyCalculatorForm({
     if (!val) return
     setSource(val)
     if (!initialFromCurrency) {
-      setStoredSource(val)
+      saveCalculatorCurrency(CALC_SOURCE_CURRENCY_KEY, val)
     }
   }
 
@@ -105,7 +109,7 @@ function CurrencyCalculatorForm({
     if (!val) return
     setDest(val)
     if (!initialToCurrency) {
-      setStoredDest(val)
+      saveCalculatorCurrency(CALC_DEST_CURRENCY_KEY, val)
     }
   }
 
@@ -113,8 +117,8 @@ function CurrencyCalculatorForm({
     setSource(dest)
     setDest(source)
     if (!initialFromCurrency && !initialToCurrency) {
-      setStoredSource(dest)
-      setStoredDest(source)
+      saveCalculatorCurrency(CALC_SOURCE_CURRENCY_KEY, dest)
+      saveCalculatorCurrency(CALC_DEST_CURRENCY_KEY, source)
     }
   }
 

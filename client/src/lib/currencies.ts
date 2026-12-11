@@ -158,3 +158,78 @@ export function convertCurrency(
 
   return (amount / fromRate) * toRate
 }
+
+export const CALC_SOURCE_CURRENCY_KEY = 'calc_last_currency_source'
+export const CALC_DEST_CURRENCY_KEY = 'calc_last_currency_dest'
+
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
+
+function getDefaultStorage(): StorageLike | undefined {
+  return typeof localStorage !== 'undefined' ? localStorage : undefined
+}
+
+export function readStoredCurrency(
+  key: string,
+  storage: StorageLike | undefined = getDefaultStorage(),
+): string {
+  if (!storage) return ''
+  try {
+    const raw = storage.getItem(key)
+    if (!raw) return ''
+    let value = raw
+    if (raw.startsWith('"')) {
+      const parsed: unknown = JSON.parse(raw)
+      if (typeof parsed !== 'string') return ''
+      value = parsed
+    }
+    return value.trim().toUpperCase()
+  } catch {
+    return ''
+  }
+}
+
+export function saveCalculatorCurrency(
+  key: string,
+  currency: string,
+  storage: StorageLike | undefined = getDefaultStorage(),
+): void {
+  if (!storage) return
+  const normalized = currency.trim().toUpperCase()
+  if (!normalized) return
+  try {
+    storage.setItem(key, normalized)
+  } catch {
+    // ignore storage quota/access errors
+  }
+}
+
+export function resolveCalculatorCurrencies(options: {
+  initialFromCurrency?: string
+  initialToCurrency?: string
+  favCurrencies?: string[]
+  storage?: StorageLike
+}): { source: string; dest: string } {
+  const {
+    initialFromCurrency,
+    initialToCurrency,
+    favCurrencies = [],
+    storage = getDefaultStorage(),
+  } = options
+
+  const storedSource = readStoredCurrency(CALC_SOURCE_CURRENCY_KEY, storage)
+  const storedDest = readStoredCurrency(CALC_DEST_CURRENCY_KEY, storage)
+
+  const source =
+    initialFromCurrency?.trim().toUpperCase() ||
+    storedSource ||
+    favCurrencies[0]?.trim().toUpperCase() ||
+    'HKD'
+
+  const dest =
+    initialToCurrency?.trim().toUpperCase() ||
+    storedDest ||
+    favCurrencies[1]?.trim().toUpperCase() ||
+    'JPY'
+
+  return { source, dest }
+}

@@ -1,6 +1,13 @@
-import { createTheme } from '@mantine/core'
+import { Switch, createTheme } from '@mantine/core'
 
 export const theme = createTheme({
-  primaryColor: 'blue',
+  primaryColor: 'yellow',
   defaultRadius: 'md',
+  components: {
+    Switch: Switch.extend({
+      defaultProps: {
+        withThumbIndicator: false,
+      },
+    }),
+  },
 })

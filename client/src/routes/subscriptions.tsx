@@ -390,7 +390,7 @@ function RecurringPlanForm({
 
     const trimmedName = name.trim()
     if (!trimmedName) {
-      setErrorMsg('請輸入訂閱／週期計畫名稱')
+      setErrorMsg('請輸入週期計畫名稱')
       return
     }
     const numericAmount =
@@ -768,7 +768,7 @@ function SubscriptionsPage() {
     <Container size="md" py="md">
       <Stack gap="lg">
         <Group justify="space-between" align="center" wrap="wrap">
-          <Title order={2}>訂閱</Title>
+          <Title order={2}>週期計畫</Title>
           <Button
             leftSection={<IconPlus size={16} />}
             onClick={() => {
@@ -866,7 +866,7 @@ function SubscriptionsPage() {
           ) : plans.length === 0 ? (
             <Paper withBorder p="xl" radius="md" ta="center">
               <Text c="dimmed" size="sm">
-                尚無訂閱或週期計畫，點擊右上角「新增週期計畫」開始建立。
+                尚無週期計畫，點擊右上角「新增週期計畫」開始建立。
               </Text>
             </Paper>
           ) : (

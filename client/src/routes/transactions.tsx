@@ -13,6 +13,7 @@ import {
   Group,
   Image,
   Modal,
+  Pagination,
   Paper,
   SegmentedControl,
   Select,
@@ -92,6 +93,7 @@ function TransactionsPage() {
   const [searchInput, setSearchInput] = useState('')
   const [debouncedSearch] = useDebouncedValue(searchInput, 250)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [page, setPage] = useState(1)
 
   const [typeFilter, setTypeFilter] = useState<TransactionType | ''>('')
   const [accountId, setAccountId] = useState('')
@@ -105,6 +107,7 @@ function TransactionsPage() {
 
   const queryFilters: TransactionFilters = useMemo(
     () => ({
+      search: debouncedSearch.trim() || undefined,
       type: typeFilter,
       accountId,
       categoryId,
@@ -117,10 +120,20 @@ function TransactionsPage() {
         ? dayjs(dateRange[1]).format('YYYY-MM-DD')
         : undefined,
     }),
-    [typeFilter, accountId, categoryId, tagId, payeeId, dateRange],
+    [
+      debouncedSearch,
+      typeFilter,
+      accountId,
+      categoryId,
+      tagId,
+      payeeId,
+      dateRange,
+    ],
   )
 
-  const { data: transactions = [], isLoading } = useTransactions(queryFilters)
+  const { data, isLoading } = useTransactions(queryFilters, page)
+  const totalItems = data?.totalItems ?? 0
+  const totalPages = data?.totalPages ?? 1
 
   const accountMap = useMemo(
     () => Object.fromEntries(accounts.map((a) => [a.id, a])),
@@ -139,36 +152,12 @@ function TransactionsPage() {
     [payees],
   )
 
-  const filteredTransactions = useMemo(() => {
-    const q = debouncedSearch.trim().toLowerCase()
-    if (!q) return transactions
-    return transactions.filter((tx) => {
-      const cat = categoryMap[tx.categoryId]
-      const acc = accountMap[tx.accountId]
-      const payee = payeeMap[tx.payeeId]
-      const tagNames = (tx.tagIds ?? [])
-        .map((id) => tagMap[id]?.name ?? '')
-        .join(' ')
-      const haystack = [
-        tx.name,
-        tx.description,
-        tx.currency,
-        cat?.name ?? '',
-        acc?.name ?? '',
-        payee?.name ?? '',
-        tagNames,
-      ]
-        .join(' ')
-        .toLowerCase()
-      return haystack.includes(q)
-    })
-  }, [transactions, debouncedSearch, categoryMap, accountMap, payeeMap, tagMap])
-
   const groupedByDate = useMemo(() => {
+    const items = data?.items ?? []
     const groups: Array<{ dateKey: string; items: Transaction[] }> = []
     const byKey = new Map<string, Transaction[]>()
 
-    for (const tx of filteredTransactions) {
+    for (const tx of items) {
       const key = dayjs(tx.date).format('YYYY-MM-DD')
       const existing = byKey.get(key)
       if (existing) {
@@ -180,7 +169,7 @@ function TransactionsPage() {
       }
     }
     return groups
-  }, [filteredTransactions])
+  }, [data?.items])
 
   const hasActiveFilters = Boolean(
     searchInput.trim() ||
@@ -201,6 +190,7 @@ function TransactionsPage() {
     setTagId('')
     setPayeeId('')
     setDateRange([null, null])
+    setPage(1)
   }
 
   const [txModalOpen, setTxModalOpen] = useState(false)
@@ -265,7 +255,7 @@ function TransactionsPage() {
           <Stack gap="sm">
             <Group gap="xs" wrap="nowrap">
               <TextInput
-                placeholder="搜尋名稱、備註、分類、帳戶、對象或標籤..."
+                placeholder="搜尋名稱或備註..."
                 leftSection={<IconSearch size={16} />}
                 rightSection={
                   searchInput ? (
@@ -273,7 +263,10 @@ function TransactionsPage() {
                       size="xs"
                       variant="subtle"
                       color="gray"
-                      onClick={() => setSearchInput('')}
+                      onClick={() => {
+                        setSearchInput('')
+                        setPage(1)
+                      }}
                       aria-label="清除搜尋"
                     >
                       <IconX size={14} />
@@ -281,7 +274,10 @@ function TransactionsPage() {
                   ) : null
                 }
                 value={searchInput}
-                onChange={(e) => setSearchInput(e.currentTarget.value)}
+                onChange={(e) => {
+                  setSearchInput(e.currentTarget.value)
+                  setPage(1)
+                }}
                 style={{ flex: 1 }}
               />
               <Button
@@ -310,7 +306,10 @@ function TransactionsPage() {
               <Stack gap="xs" pt="xs">
                 <SegmentedControl
                   value={typeFilter}
-                  onChange={(val) => setTypeFilter(val as TransactionType | '')}
+                  onChange={(val) => {
+                    setTypeFilter(val as TransactionType | '')
+                    setPage(1)
+                  }}
                   data={[
                     { label: '全部類型', value: '' },
                     { label: '支出', value: 'expense' },
@@ -326,7 +325,10 @@ function TransactionsPage() {
                       label: `${a.name} (${a.currency})`,
                     }))}
                     value={accountId || null}
-                    onChange={(v) => setAccountId(v ?? '')}
+                    onChange={(v) => {
+                      setAccountId(v ?? '')
+                      setPage(1)
+                    }}
                     searchable
                     clearable
                   />
@@ -338,7 +340,10 @@ function TransactionsPage() {
                       label: c.name,
                     }))}
                     value={categoryId || null}
-                    onChange={(v) => setCategoryId(v ?? '')}
+                    onChange={(v) => {
+                      setCategoryId(v ?? '')
+                      setPage(1)
+                    }}
                     searchable
                     clearable
                   />
@@ -350,7 +355,10 @@ function TransactionsPage() {
                       label: t.name,
                     }))}
                     value={tagId || null}
-                    onChange={(v) => setTagId(v ?? '')}
+                    onChange={(v) => {
+                      setTagId(v ?? '')
+                      setPage(1)
+                    }}
                     searchable
                     clearable
                   />
@@ -362,7 +370,10 @@ function TransactionsPage() {
                       label: p.name,
                     }))}
                     value={payeeId || null}
-                    onChange={(v) => setPayeeId(v ?? '')}
+                    onChange={(v) => {
+                      setPayeeId(v ?? '')
+                      setPage(1)
+                    }}
                     searchable
                     clearable
                   />
@@ -371,7 +382,10 @@ function TransactionsPage() {
                     label="日期範圍"
                     placeholder="選擇起訖日期"
                     value={dateRange}
-                    onChange={setDateRange}
+                    onChange={(v) => {
+                      setDateRange(v)
+                      setPage(1)
+                    }}
                     valueFormat="YYYY-MM-DD"
                     clearable
                   />
@@ -584,6 +598,22 @@ function TransactionsPage() {
                 </Stack>
               </Stack>
             ))}
+            {totalItems > 0 && (
+              <Group justify="space-between" align="center" wrap="wrap" pt="xs">
+                <Text size="xs" c="dimmed">
+                  共 {totalItems} 筆紀錄（第 {page} / {Math.max(1, totalPages)}{' '}
+                  頁）
+                </Text>
+                {totalPages > 1 && (
+                  <Pagination
+                    total={totalPages}
+                    value={page}
+                    onChange={setPage}
+                    size="sm"
+                  />
+                )}
+              </Group>
+            )}
           </Stack>
         )}
       </Stack>

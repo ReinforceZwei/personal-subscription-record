@@ -118,7 +118,7 @@ function QuickAddPage() {
     } catch {
       notifications.show({
         title: '確認失敗',
-        message: '無法確認此定期交易，請前往訂閱頁面處理。',
+        message: '無法確認此定期交易，請前往週期計畫頁面處理。',
         color: 'red',
       })
     }
@@ -203,7 +203,7 @@ function QuickAddPage() {
                   size="xs"
                   variant="subtle"
                 >
-                  前往訂閱管理
+                  前往週期計畫
                 </Button>
               </Group>
             </Stack>

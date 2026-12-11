@@ -8,15 +8,12 @@ import {
   createRootRoute,
   Link,
   Outlet,
-  useRouter,
   useRouterState,
 } from '@tanstack/react-router'
 import {
-  ActionIcon,
   AppShell,
   Badge,
   Box,
-  Button,
   Group,
   Indicator,
   MantineProvider,
@@ -34,7 +31,6 @@ import {
   IconCalendarRepeat,
   IconChartBar,
   IconList,
-  IconLogout,
   IconPencilPlus,
   IconSettings,
 } from '@tabler/icons-react'
@@ -42,7 +38,6 @@ import dayjs from 'dayjs'
 import 'dayjs/locale/zh-tw'
 import { theme } from '@/theme'
 import { queryClient } from '@/lib/queryClient'
-import { pb } from '@/lib/pocketbase'
 import { useReminders, useUserSettings } from '@/lib/queries'
 
 const colorSchemeManager = localStorageColorSchemeManager({
@@ -53,7 +48,7 @@ dayjs.locale('zh-tw')
 const NAV_ITEMS = [
   { to: '/', label: '記帳', icon: IconPencilPlus },
   { to: '/transactions', label: '明細', icon: IconList },
-  { to: '/subscriptions', label: '訂閱', icon: IconCalendarRepeat },
+  { to: '/subscriptions', label: '週期', icon: IconCalendarRepeat },
   { to: '/analytics', label: '統計', icon: IconChartBar },
   { to: '/manage', label: '管理', icon: IconSettings },
 ] as const
@@ -63,7 +58,6 @@ export const Route = createRootRoute({
 })
 
 function AuthenticatedShell({ pathname }: { pathname: string }) {
-  const router = useRouter()
   const { setColorScheme } = useMantineColorScheme()
   const { data: userSettings } = useUserSettings()
   const { data: reminders = [] } = useReminders()
@@ -74,12 +68,6 @@ function AuthenticatedShell({ pathname }: { pathname: string }) {
       userSettings.colorMode === 'system' ? 'auto' : userSettings.colorMode
     setColorScheme(target)
   }, [userSettings?.colorMode, setColorScheme])
-
-  const handleLogout = async () => {
-    pb.authStore.clear()
-    queryClient.clear()
-    await router.navigate({ to: '/login' })
-  }
 
   const reminderCount = reminders.length
 
@@ -99,54 +87,34 @@ function AuthenticatedShell({ pathname }: { pathname: string }) {
           <Text fw={700} size="lg">
             SSRS 記帳
           </Text>
-          <ActionIcon
-            variant="subtle"
-            color="gray"
-            onClick={handleLogout}
-            aria-label="登出"
-            hiddenFrom="sm"
-          >
-            <IconLogout size={20} />
-          </ActionIcon>
         </Group>
       </AppShell.Header>
 
       <AppShell.Navbar p="sm">
-        <Stack justify="space-between" h="100%">
-          <Stack gap={4}>
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon
-              const active = pathname === item.to
-              const showBadge =
-                item.to === '/subscriptions' && reminderCount > 0
-              return (
-                <NavLink
-                  key={item.to}
-                  component={Link}
-                  to={item.to}
-                  label={item.label}
-                  leftSection={<Icon size={20} stroke={1.75} />}
-                  rightSection={
-                    showBadge ? (
-                      <Badge size="xs" color="red" variant="filled" circle>
-                        {reminderCount}
-                      </Badge>
-                    ) : undefined
-                  }
-                  active={active}
-                />
-              )
-            })}
-          </Stack>
-          <Button
-            variant="subtle"
-            color="gray"
-            leftSection={<IconLogout size={18} />}
-            onClick={handleLogout}
-            justify="flex-start"
-          >
-            登出
-          </Button>
+        <Stack gap={4}>
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon
+            const active = pathname === item.to
+            const showBadge =
+              item.to === '/subscriptions' && reminderCount > 0
+            return (
+              <NavLink
+                key={item.to}
+                component={Link}
+                to={item.to}
+                label={item.label}
+                leftSection={<Icon size={20} stroke={1.75} />}
+                rightSection={
+                  showBadge ? (
+                    <Badge size="xs" color="red" variant="filled" circle>
+                      {reminderCount}
+                    </Badge>
+                  ) : undefined
+                }
+                active={active}
+              />
+            )
+          })}
         </Stack>
       </AppShell.Navbar>
 
