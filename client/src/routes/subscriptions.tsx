@@ -25,6 +25,7 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { DatePickerInput, DateTimePicker } from '@mantine/dates'
+import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import {
   IconBellRinging,
@@ -90,59 +91,74 @@ interface ConfirmModalProps {
 
 function ConfirmReminderModal({ plan, account, onClose }: ConfirmModalProps) {
   const confirmPlan = useConfirmRecurringPlan()
-  const [amountMajor, setAmountMajor] = useState<number | string>(() =>
-    plan ? fromMinorUnits(plan.amount, plan.currency) : '',
-  )
-  const [date, setDate] = useState<Date | string | null>(() =>
-    plan?.nextDueDate ? new Date(plan.nextDueDate) : new Date(),
-  )
-  const [accountAmountMajor, setAccountAmountMajor] = useState<number | string>(
-    '',
-  )
+  const crossCurrency = plan
+    ? needsAccountAmount(plan.currency, account?.currency)
+    : false
+
+  const form = useForm<{
+    amountMajor: number | string
+    date: Date | string | null
+    accountAmountMajor: number | string
+  }>({
+    initialValues: {
+      amountMajor: plan ? fromMinorUnits(plan.amount, plan.currency) : '',
+      date: plan?.nextDueDate ? new Date(plan.nextDueDate) : new Date(),
+      accountAmountMajor: '',
+    },
+    validate: {
+      amountMajor: (val) => {
+        const num = typeof val === 'number' ? val : Number(val) || 0
+        return num <= 0 ? '請輸入大於 0 的金額' : null
+      },
+      accountAmountMajor: (val) => {
+        if (!crossCurrency) return null
+        const num = typeof val === 'number' ? val : Number(val) || 0
+        return num <= 0
+          ? `跨幣別帳戶請輸入折算後的 ${account?.currency ?? ''} 帳戶金額`
+          : null
+      },
+      date: (val) => (!val ? '請選擇入帳日期與時間' : null),
+    },
+  })
+
   const [calcOpen, setCalcOpen] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   if (!plan) return null
 
-  const crossCurrency = needsAccountAmount(plan.currency, account?.currency)
   const numericAmount =
-    typeof amountMajor === 'number' ? amountMajor : Number(amountMajor) || 0
-  const numericAccountAmount =
-    typeof accountAmountMajor === 'number'
-      ? accountAmountMajor
-      : Number(accountAmountMajor) || 0
+    typeof form.values.amountMajor === 'number'
+      ? form.values.amountMajor
+      : Number(form.values.amountMajor) || 0
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async (values: typeof form.values) => {
     setErrorMsg(null)
 
-    if (numericAmount <= 0) {
-      setErrorMsg('請輸入大於 0 的金額')
-      return
-    }
-    if (crossCurrency && numericAccountAmount <= 0) {
-      setErrorMsg(
-        `跨幣別帳戶請輸入折算後的 ${account?.currency ?? ''} 帳戶金額`,
-      )
-      return
-    }
+    const submitAmount =
+      typeof values.amountMajor === 'number'
+        ? values.amountMajor
+        : Number(values.amountMajor) || 0
+    const submitAccountAmount =
+      typeof values.accountAmountMajor === 'number'
+        ? values.accountAmountMajor
+        : Number(values.accountAmountMajor) || 0
 
     const isoDate =
-      date instanceof Date
-        ? date.toISOString()
-        : date
-          ? new Date(date).toISOString()
+      values.date instanceof Date
+        ? values.date.toISOString()
+        : values.date
+          ? new Date(values.date).toISOString()
           : new Date().toISOString()
 
     try {
       await confirmPlan.mutateAsync({
         id: plan.id,
-        amount: toMinorUnits(numericAmount, plan.currency),
+        amount: toMinorUnits(submitAmount, plan.currency),
         date: isoDate,
         ...(crossCurrency && account
           ? {
               accountAmount: toMinorUnits(
-                numericAccountAmount,
+                submitAccountAmount,
                 account.currency,
               ),
             }
@@ -162,7 +178,7 @@ function ConfirmReminderModal({ plan, account, onClose }: ConfirmModalProps) {
 
   return (
     <>
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={form.onSubmit(handleSubmit)}>
         <Stack gap="sm">
           <Text size="sm" c="dimmed">
             確認「{plan.name}」本次入帳金額與日期（將依週期自動推進下次到期日）：
@@ -171,8 +187,6 @@ function ConfirmReminderModal({ plan, account, onClose }: ConfirmModalProps) {
           <NumberInput
             label={`金額 (${plan.currency})`}
             required
-            value={amountMajor}
-            onChange={setAmountMajor}
             min={0}
             decimalScale={getCurrencyExponent(plan.currency)}
             leftSection={
@@ -181,6 +195,7 @@ function ConfirmReminderModal({ plan, account, onClose }: ConfirmModalProps) {
               </Text>
             }
             hideControls
+            {...form.getInputProps('amountMajor')}
           />
 
           {crossCurrency && account && (
@@ -189,8 +204,6 @@ function ConfirmReminderModal({ plan, account, onClose }: ConfirmModalProps) {
                 label={`帳戶折算金額 (${account.currency})`}
                 placeholder="0.00"
                 required
-                value={accountAmountMajor}
-                onChange={setAccountAmountMajor}
                 min={0}
                 decimalScale={getCurrencyExponent(account.currency)}
                 leftSection={
@@ -200,6 +213,7 @@ function ConfirmReminderModal({ plan, account, onClose }: ConfirmModalProps) {
                 }
                 hideControls
                 style={{ flex: 1 }}
+                {...form.getInputProps('accountAmountMajor')}
               />
               <Tooltip label="開啟匯率計算機">
                 <ActionIcon
@@ -216,10 +230,9 @@ function ConfirmReminderModal({ plan, account, onClose }: ConfirmModalProps) {
 
           <DateTimePicker
             label="入帳日期與時間"
-            value={date}
-            onChange={setDate}
             valueFormat="YYYY-MM-DD HH:mm"
             required
+            {...form.getInputProps('date')}
           />
 
           {errorMsg && (
@@ -251,7 +264,9 @@ function ConfirmReminderModal({ plan, account, onClose }: ConfirmModalProps) {
           initialFromCurrency={plan.currency}
           initialToCurrency={account.currency}
           initialAmount={numericAmount > 0 ? numericAmount : undefined}
-          onApply={(converted) => setAccountAmountMajor(converted)}
+          onApply={(converted) =>
+            form.setFieldValue('accountAmountMajor', converted)
+          }
         />
       )}
     </>
@@ -317,135 +332,141 @@ function RecurringPlanForm({
     [editingPlan],
   )
 
-  const [name, setName] = useState(editingPlan?.name ?? '')
-  const [description, setDescription] = useState(editingPlan?.description ?? '')
-  const [type, setType] = useState<TransactionType>(
-    editingPlan?.type ?? 'expense',
-  )
-  const [currency, setCurrency] = useState(defaultCurrency)
-  const [amountMajor, setAmountMajor] = useState<number | string>(() =>
-    editingPlan ? fromMinorUnits(editingPlan.amount, editingPlan.currency) : '',
-  )
-  const [accountId, setAccountId] = useState(
-    editingPlan?.accountId ?? defaultAccount?.id ?? '',
-  )
-  const [categoryId, setCategoryId] = useState(
-    editingPlan?.categoryId ?? defaultCategory?.id ?? '',
-  )
-  const [payeeId, setPayeeId] = useState(editingPlan?.payeeId ?? '')
-  const [tagIds, setTagIds] = useState<string[]>(editingPlan?.tagIds ?? [])
-  const [transactionName, setTransactionName] = useState(
-    editingPlan?.transactionName ?? '',
-  )
-  const [transactionDescription, setTransactionDescription] = useState(
-    editingPlan?.transactionDescription ?? '',
-  )
+  const form = useForm<{
+    name: string
+    description: string
+    type: TransactionType
+    currency: string
+    amountMajor: number | string
+    accountId: string
+    categoryId: string
+    payeeId: string
+    tagIds: string[]
+    transactionName: string
+    transactionDescription: string
+    preset: RRulePreset
+    intervalMonths: number | string
+    customRRule: string
+    nextDueDate: Date | string | null
+    autoCreate: boolean
+    remindBefore: number | string
+    enabled: boolean
+  }>({
+    initialValues: {
+      name: editingPlan?.name ?? '',
+      description: editingPlan?.description ?? '',
+      type: editingPlan?.type ?? 'expense',
+      currency: defaultCurrency,
+      amountMajor: editingPlan
+        ? fromMinorUnits(editingPlan.amount, editingPlan.currency)
+        : '',
+      accountId: editingPlan?.accountId ?? defaultAccount?.id ?? '',
+      categoryId: editingPlan?.categoryId ?? defaultCategory?.id ?? '',
+      payeeId: editingPlan?.payeeId ?? '',
+      tagIds: editingPlan?.tagIds ?? [],
+      transactionName: editingPlan?.transactionName ?? '',
+      transactionDescription: editingPlan?.transactionDescription ?? '',
+      preset: parsedRRule.preset,
+      intervalMonths: parsedRRule.intervalMonths,
+      customRRule: parsedRRule.customRRule,
+      nextDueDate: editingPlan?.nextDueDate
+        ? new Date(editingPlan.nextDueDate)
+        : new Date(),
+      autoCreate: editingPlan?.autoCreate ?? false,
+      remindBefore: editingPlan?.remindBefore ?? 3,
+      enabled: editingPlan?.enabled ?? true,
+    },
+    validate: {
+      name: (val) => (!val.trim() ? '請輸入週期計畫名稱' : null),
+      amountMajor: (val) => {
+        const num = typeof val === 'number' ? val : Number(val) || 0
+        return num <= 0 ? '請輸入大於 0 的金額' : null
+      },
+      accountId: (val) => (!val ? '請選擇帳戶' : null),
+      categoryId: (val) => (!val ? '請選擇分類' : null),
+      customRRule: (_val, values) => {
+        if (values.preset !== 'custom') return null
+        const rrule = presetToRRule(
+          values.preset,
+          typeof values.intervalMonths === 'number'
+            ? values.intervalMonths
+            : Number(values.intervalMonths) || 2,
+          values.customRRule,
+        )
+        return validateRRule(rrule)
+      },
+      nextDueDate: (val) => (!val ? '請選擇下次到期日' : null),
+    },
+  })
 
-  const [preset, setPreset] = useState<RRulePreset>(parsedRRule.preset)
-  const [intervalMonths, setIntervalMonths] = useState<number | string>(
-    parsedRRule.intervalMonths,
-  )
-  const [customRRule, setCustomRRule] = useState(parsedRRule.customRRule)
-
-  const [nextDueDate, setNextDueDate] = useState<Date | string | null>(() =>
-    editingPlan?.nextDueDate ? new Date(editingPlan.nextDueDate) : new Date(),
-  )
-  const [autoCreate, setAutoCreate] = useState(
-    editingPlan?.autoCreate ?? false,
-  )
-  const [remindBefore, setRemindBefore] = useState<number | string>(
-    editingPlan?.remindBefore ?? 3,
-  )
-  const [enabled, setEnabled] = useState(editingPlan?.enabled ?? true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const selectedAccount = useMemo(
-    () => enabledAccounts.find((a) => a.id === accountId),
-    [enabledAccounts, accountId],
+    () => enabledAccounts.find((a) => a.id === form.values.accountId),
+    [enabledAccounts, form.values.accountId],
   )
 
   const currencyOptions = useMemo(() => {
     const ordered = orderCurrencies(favCurrencies, [
-      currency,
+      form.values.currency,
       selectedAccount?.currency ?? '',
     ])
     return ordered.map((c) => ({ value: c.code, label: c.name }))
-  }, [favCurrencies, currency, selectedAccount?.currency])
+  }, [favCurrencies, form.values.currency, selectedAccount?.currency])
 
   const computedRRule = useMemo(
     () =>
       presetToRRule(
-        preset,
-        typeof intervalMonths === 'number'
-          ? intervalMonths
-          : Number(intervalMonths) || 2,
-        customRRule,
+        form.values.preset,
+        typeof form.values.intervalMonths === 'number'
+          ? form.values.intervalMonths
+          : Number(form.values.intervalMonths) || 2,
+        form.values.customRRule,
       ),
-    [preset, intervalMonths, customRRule],
+    [form.values.preset, form.values.intervalMonths, form.values.customRRule],
   )
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async (values: typeof form.values) => {
     setErrorMsg(null)
 
-    const trimmedName = name.trim()
-    if (!trimmedName) {
-      setErrorMsg('請輸入週期計畫名稱')
-      return
-    }
+    const trimmedName = values.name.trim()
     const numericAmount =
-      typeof amountMajor === 'number' ? amountMajor : Number(amountMajor) || 0
-    if (numericAmount <= 0) {
-      setErrorMsg('請輸入大於 0 的金額')
-      return
-    }
-    if (!accountId) {
-      setErrorMsg('請選擇帳戶')
-      return
-    }
-    if (!categoryId) {
-      setErrorMsg('請選擇分類')
-      return
-    }
+      typeof values.amountMajor === 'number'
+        ? values.amountMajor
+        : Number(values.amountMajor) || 0
+
     const rruleErr = validateRRule(computedRRule)
     if (rruleErr) {
       setErrorMsg(rruleErr)
       return
     }
-    if (!nextDueDate) {
-      setErrorMsg('請選擇下次到期日')
-      return
-    }
 
-    const dueIso =
-      nextDueDate instanceof Date
-        ? dayjs(nextDueDate).format('YYYY-MM-DD') + 'T00:00:00.000Z'
-        : dayjs(nextDueDate).format('YYYY-MM-DD') + 'T00:00:00.000Z'
+    const dueIso = dayjs(values.nextDueDate).format('YYYY-MM-DD') + 'T00:00:00.000Z'
 
     const payload = {
       name: trimmedName,
-      description: description.trim(),
-      transactionName: transactionName.trim(),
-      transactionDescription: transactionDescription.trim(),
-      type,
-      amount: toMinorUnits(numericAmount, currency),
-      currency: currency.trim().toUpperCase(),
-      accountId,
-      categoryId,
-      payeeId,
-      tagIds,
+      description: values.description.trim(),
+      transactionName: values.transactionName.trim(),
+      transactionDescription: values.transactionDescription.trim(),
+      type: values.type,
+      amount: toMinorUnits(numericAmount, values.currency),
+      currency: values.currency.trim().toUpperCase(),
+      accountId: values.accountId,
+      categoryId: values.categoryId,
+      payeeId: values.payeeId,
+      tagIds: values.tagIds,
       rrule: computedRRule,
       nextDueDate: dueIso,
-      autoCreate,
-      remindBefore: autoCreate
+      autoCreate: values.autoCreate,
+      remindBefore: values.autoCreate
         ? 0
         : Math.max(
             0,
-            typeof remindBefore === 'number'
-              ? remindBefore
-              : Number(remindBefore) || 0,
+            typeof values.remindBefore === 'number'
+              ? values.remindBefore
+              : Number(values.remindBefore) || 0,
           ),
-      enabled,
+      enabled: values.enabled,
     }
 
     try {
@@ -472,12 +493,14 @@ function RecurringPlanForm({
   }
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form onSubmit={form.onSubmit(handleSubmit)}>
       <Stack gap="sm">
         <SegmentedControl
           fullWidth
-          value={type}
-          onChange={(val) => setType(val as TransactionType)}
+          value={form.values.type}
+          onChange={(val) =>
+            form.setFieldValue('type', val as TransactionType)
+          }
           data={[
             { label: '支出', value: 'expense' },
             { label: '收入', value: 'income' },
@@ -488,17 +511,16 @@ function RecurringPlanForm({
           label="計畫名稱"
           placeholder="例如：Netflix、房租、薪資"
           required
-          value={name}
-          onChange={(e) => setName(e.currentTarget.value)}
+          {...form.getInputProps('name')}
         />
 
         <Group align="flex-end" gap="xs" wrap="nowrap">
           <Select
             label="貨幣"
             data={currencyOptions}
-            value={currency}
+            {...form.getInputProps('currency')}
             onChange={(val) => {
-              if (val) setCurrency(val)
+              if (val) form.setFieldValue('currency', val)
             }}
             searchable
             style={{ width: 150 }}
@@ -507,17 +529,16 @@ function RecurringPlanForm({
             label="金額"
             placeholder="0.00"
             required
-            value={amountMajor}
-            onChange={setAmountMajor}
             min={0}
-            decimalScale={getCurrencyExponent(currency)}
+            decimalScale={getCurrencyExponent(form.values.currency)}
             leftSection={
               <Text size="xs" c="dimmed">
-                {getCurrencyInfo(currency).symbol}
+                {getCurrencyInfo(form.values.currency).symbol}
               </Text>
             }
             hideControls
             style={{ flex: 1 }}
+            {...form.getInputProps('amountMajor')}
           />
         </Group>
 
@@ -529,8 +550,9 @@ function RecurringPlanForm({
             value: a.id,
             label: `${a.name} (${a.currency})`,
           }))}
-          value={accountId || null}
-          onChange={(v) => setAccountId(v ?? '')}
+          {...form.getInputProps('accountId')}
+          value={form.values.accountId || null}
+          onChange={(v) => form.setFieldValue('accountId', v ?? '')}
           searchable
         />
 
@@ -542,8 +564,9 @@ function RecurringPlanForm({
             value: c.id,
             label: c.name,
           }))}
-          value={categoryId || null}
-          onChange={(v) => setCategoryId(v ?? '')}
+          {...form.getInputProps('categoryId')}
+          value={form.values.categoryId || null}
+          onChange={(v) => form.setFieldValue('categoryId', v ?? '')}
           searchable
         />
 
@@ -551,8 +574,9 @@ function RecurringPlanForm({
           label="交易對象"
           placeholder="選填"
           data={enabledPayees.map((p) => ({ value: p.id, label: p.name }))}
-          value={payeeId || null}
-          onChange={(v) => setPayeeId(v ?? '')}
+          {...form.getInputProps('payeeId')}
+          value={form.values.payeeId || null}
+          onChange={(v) => form.setFieldValue('payeeId', v ?? '')}
           searchable
           clearable
         />
@@ -561,10 +585,9 @@ function RecurringPlanForm({
           label="標籤"
           placeholder="選填"
           data={enabledTags.map((t) => ({ value: t.id, label: t.name }))}
-          value={tagIds}
-          onChange={setTagIds}
           searchable
           clearable
+          {...form.getInputProps('tagIds')}
         />
 
         <Paper withBorder p="sm" radius="md">
@@ -574,8 +597,10 @@ function RecurringPlanForm({
             </Text>
             <SegmentedControl
               fullWidth
-              value={preset}
-              onChange={(val) => setPreset(val as RRulePreset)}
+              value={form.values.preset}
+              onChange={(val) =>
+                form.setFieldValue('preset', val as RRulePreset)
+              }
               data={[
                 { label: '每月', value: 'monthly' },
                 { label: '每週', value: 'weekly' },
@@ -585,23 +610,21 @@ function RecurringPlanForm({
               ]}
             />
 
-            {preset === 'every_n_months' && (
+            {form.values.preset === 'every_n_months' && (
               <NumberInput
                 label="間隔月數 (N)"
-                value={intervalMonths}
-                onChange={setIntervalMonths}
                 min={2}
                 max={120}
                 allowDecimal={false}
+                {...form.getInputProps('intervalMonths')}
               />
             )}
 
-            {preset === 'custom' && (
+            {form.values.preset === 'custom' && (
               <TextInput
                 label="RFC 5545 RRULE"
                 placeholder="例如：FREQ=MONTHLY;BYMONTHDAY=15"
-                value={customRRule}
-                onChange={(e) => setCustomRRule(e.currentTarget.value)}
+                {...form.getInputProps('customRRule')}
               />
             )}
 
@@ -618,36 +641,32 @@ function RecurringPlanForm({
 
         <DatePickerInput
           label="下次到期日"
-          value={nextDueDate}
-          onChange={setNextDueDate}
           valueFormat="YYYY-MM-DD"
           required
+          {...form.getInputProps('nextDueDate')}
         />
 
         <Switch
           label="到期自動入帳"
           description="開啟後系統將於到期日自動建立交易；關閉則改為站內待確認提醒"
-          checked={autoCreate}
-          onChange={(e) => setAutoCreate(e.currentTarget.checked)}
+          {...form.getInputProps('autoCreate', { type: 'checkbox' })}
         />
 
-        {!autoCreate && (
+        {!form.values.autoCreate && (
           <NumberInput
             label="提前提醒天數"
             description="0 代表到期當天才提醒"
-            value={remindBefore}
-            onChange={setRemindBefore}
             min={0}
             max={90}
             allowDecimal={false}
+            {...form.getInputProps('remindBefore')}
           />
         )}
 
         <TextInput
           label="入帳交易名稱"
           placeholder="留空則使用計畫名稱"
-          value={transactionName}
-          onChange={(e) => setTransactionName(e.currentTarget.value)}
+          {...form.getInputProps('transactionName')}
         />
 
         <Textarea
@@ -656,8 +675,7 @@ function RecurringPlanForm({
           autosize
           minRows={2}
           maxRows={3}
-          value={transactionDescription}
-          onChange={(e) => setTransactionDescription(e.currentTarget.value)}
+          {...form.getInputProps('transactionDescription')}
         />
 
         <Textarea
@@ -666,14 +684,12 @@ function RecurringPlanForm({
           autosize
           minRows={2}
           maxRows={3}
-          value={description}
-          onChange={(e) => setDescription(e.currentTarget.value)}
+          {...form.getInputProps('description')}
         />
 
         <Switch
           label="啟用此週期計畫"
-          checked={enabled}
-          onChange={(e) => setEnabled(e.currentTarget.checked)}
+          {...form.getInputProps('enabled', { type: 'checkbox' })}
         />
 
         {errorMsg && (

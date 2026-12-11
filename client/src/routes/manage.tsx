@@ -28,6 +28,7 @@ import {
   useMantineColorScheme,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
+import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import {
   IconArrowDown,
@@ -170,12 +171,19 @@ function AccountsTab({ favCurrencies }: { favCurrencies: string[] }) {
   const [editing, setEditing] = useState<Account | null>(null)
   const [deleting, setDeleting] = useState<Account | null>(null)
 
-  const [name, setName] = useState('')
-  const [currency, setCurrency] = useState('HKD')
-  const [description, setDescription] = useState('')
-  const [color, setColor] = useState('#228be6')
-  const [icon, setIcon] = useState('')
-  const [enabled, setEnabled] = useState(true)
+  const form = useForm({
+    initialValues: {
+      name: '',
+      currency: 'HKD',
+      description: '',
+      color: '#228be6',
+      icon: '',
+      enabled: true,
+    },
+    validate: {
+      name: (val) => (!val.trim() ? '請輸入帳戶名稱' : null),
+    },
+  })
 
   const currencyOptions = useMemo(
     () =>
@@ -188,38 +196,41 @@ function AccountsTab({ favCurrencies }: { favCurrencies: string[] }) {
 
   const openCreate = () => {
     setEditing(null)
-    setName('')
-    setCurrency(favCurrencies[0] ?? 'HKD')
-    setDescription('')
-    setColor('#228be6')
-    setIcon('')
-    setEnabled(true)
+    form.setValues({
+      name: '',
+      currency: favCurrencies[0] ?? 'HKD',
+      description: '',
+      color: '#228be6',
+      icon: '',
+      enabled: true,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
   const openEdit = (acc: Account) => {
     setEditing(acc)
-    setName(acc.name)
-    setCurrency(acc.currency || 'HKD')
-    setDescription(acc.description || '')
-    setColor(acc.color || '#228be6')
-    setIcon(acc.icon || '')
-    setEnabled(acc.enabled)
+    form.setValues({
+      name: acc.name,
+      currency: acc.currency || 'HKD',
+      description: acc.description || '',
+      color: acc.color || '#228be6',
+      icon: acc.icon || '',
+      enabled: acc.enabled,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) return
-
+  const handleSubmit = async (values: typeof form.values) => {
     try {
       const input = {
-        name: name.trim(),
-        currency: currency.trim().toUpperCase(),
-        description: description.trim(),
-        color: color.trim(),
-        icon: icon.trim(),
-        enabled,
+        name: values.name.trim(),
+        currency: values.currency.trim().toUpperCase(),
+        description: values.description.trim(),
+        color: values.color.trim(),
+        icon: values.icon.trim(),
+        enabled: values.enabled,
       }
       if (editing) {
         await updateAccount.mutateAsync({ id: editing.id, input })
@@ -332,44 +343,39 @@ function AccountsTab({ favCurrencies }: { favCurrencies: string[] }) {
         title={editing ? '編輯帳戶' : '新增帳戶'}
         centered
       >
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={form.onSubmit(handleSubmit)}>
           <Stack gap="sm">
             <TextInput
               label="帳戶名稱"
               required
-              value={name}
-              onChange={(e) => setName(e.currentTarget.value)}
+              {...form.getInputProps('name')}
             />
             <Select
               label="幣別"
               required
               searchable
               data={currencyOptions}
-              value={currency}
-              onChange={(val) => val && setCurrency(val)}
+              {...form.getInputProps('currency')}
+              onChange={(val) => val && form.setFieldValue('currency', val)}
             />
             <ColorInput
               label="顏色"
               swatches={COLOR_SWATCHES}
-              value={color}
-              onChange={setColor}
+              {...form.getInputProps('color')}
             />
             <TextInput
               label="圖示名稱（選填）"
               placeholder="例如 wallet"
-              value={icon}
-              onChange={(e) => setIcon(e.currentTarget.value)}
+              {...form.getInputProps('icon')}
             />
             <Textarea
               label="備註（選填）"
               rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.currentTarget.value)}
+              {...form.getInputProps('description')}
             />
             <Switch
               label="啟用此帳戶"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.currentTarget.checked)}
+              {...form.getInputProps('enabled', { type: 'checkbox' })}
             />
             <Group justify="flex-end" mt="xs">
               <Button variant="default" onClick={() => setModalOpen(false)}>
@@ -420,36 +426,56 @@ function CategoriesTab() {
   const [editing, setEditing] = useState<Category | null>(null)
   const [deleting, setDeleting] = useState<Category | null>(null)
 
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [color, setColor] = useState('#12b886')
-  const [icon, setIcon] = useState('')
-  const [weight, setWeight] = useState<number | string>(0)
-  const [enabled, setEnabled] = useState(true)
+  const form = useForm<{
+    name: string
+    description: string
+    color: string
+    icon: string
+    weight: number | string
+    enabled: boolean
+  }>({
+    initialValues: {
+      name: '',
+      description: '',
+      color: '#12b886',
+      icon: '',
+      weight: 0,
+      enabled: true,
+    },
+    validate: {
+      name: (val) => (!val.trim() ? '請輸入分類名稱' : null),
+    },
+  })
 
   const openCreate = () => {
     setEditing(null)
-    setName('')
-    setDescription('')
-    setColor('#12b886')
-    setIcon('')
     const maxWeight =
       sortedCategories.length > 0
         ? Math.max(...sortedCategories.map((c) => c.weight)) + 10
         : 0
-    setWeight(maxWeight)
-    setEnabled(true)
+    form.setValues({
+      name: '',
+      description: '',
+      color: '#12b886',
+      icon: '',
+      weight: maxWeight,
+      enabled: true,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
   const openEdit = (cat: Category) => {
     setEditing(cat)
-    setName(cat.name)
-    setDescription(cat.description || '')
-    setColor(cat.color || '#12b886')
-    setIcon(cat.icon || '')
-    setWeight(cat.weight)
-    setEnabled(cat.enabled)
+    form.setValues({
+      name: cat.name,
+      description: cat.description || '',
+      color: cat.color || '#12b886',
+      icon: cat.icon || '',
+      weight: cat.weight,
+      enabled: cat.enabled,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
@@ -491,18 +517,18 @@ function CategoriesTab() {
     }
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) return
-
+  const handleSubmit = async (values: typeof form.values) => {
     try {
       const input = {
-        name: name.trim(),
-        description: description.trim(),
-        color: color.trim(),
-        icon: icon.trim(),
-        weight: typeof weight === 'number' ? Math.round(weight) : Number(weight) || 0,
-        enabled,
+        name: values.name.trim(),
+        description: values.description.trim(),
+        color: values.color.trim(),
+        icon: values.icon.trim(),
+        weight:
+          typeof values.weight === 'number'
+            ? Math.round(values.weight)
+            : Number(values.weight) || 0,
+        enabled: values.enabled,
       }
       if (editing) {
         await updateCategory.mutateAsync({ id: editing.id, input })
@@ -636,41 +662,35 @@ function CategoriesTab() {
         title={editing ? '編輯分類' : '新增分類'}
         centered
       >
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={form.onSubmit(handleSubmit)}>
           <Stack gap="sm">
             <TextInput
               label="分類名稱"
               required
-              value={name}
-              onChange={(e) => setName(e.currentTarget.value)}
+              {...form.getInputProps('name')}
             />
             <ColorInput
               label="顏色"
               swatches={COLOR_SWATCHES}
-              value={color}
-              onChange={setColor}
+              {...form.getInputProps('color')}
             />
             <NumberInput
               label="排序權重（數字越小越前面）"
-              value={weight}
-              onChange={setWeight}
               allowDecimal={false}
+              {...form.getInputProps('weight')}
             />
             <TextInput
               label="圖示名稱（選填）"
-              value={icon}
-              onChange={(e) => setIcon(e.currentTarget.value)}
+              {...form.getInputProps('icon')}
             />
             <Textarea
               label="備註（選填）"
               rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.currentTarget.value)}
+              {...form.getInputProps('description')}
             />
             <Switch
               label="啟用此分類"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.currentTarget.checked)}
+              {...form.getInputProps('enabled', { type: 'checkbox' })}
             />
             <Group justify="flex-end" mt="xs">
               <Button variant="default" onClick={() => setModalOpen(false)}>
@@ -743,75 +763,103 @@ function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
   const [editing, setEditing] = useState<Template | null>(null)
   const [deleting, setDeleting] = useState<Template | null>(null)
 
-  const [name, setName] = useState('')
-  const [type, setType] = useState<TransactionType>('expense')
-  const [transactionName, setTransactionName] = useState('')
-  const [transactionDescription, setTransactionDescription] = useState('')
-  const [currency, setCurrency] = useState('HKD')
-  const [amountMajor, setAmountMajor] = useState<number | string>(0)
-  const [accountId, setAccountId] = useState('')
-  const [categoryId, setCategoryId] = useState('')
-  const [payeeId, setPayeeId] = useState('')
-  const [tagIds, setTagIds] = useState<string[]>([])
-  const [weight, setWeight] = useState<number | string>(0)
-  const [enabled, setEnabled] = useState(true)
+  const form = useForm<{
+    name: string
+    type: TransactionType
+    transactionName: string
+    transactionDescription: string
+    currency: string
+    amountMajor: number | string
+    accountId: string
+    categoryId: string
+    payeeId: string
+    tagIds: string[]
+    weight: number | string
+    enabled: boolean
+  }>({
+    initialValues: {
+      name: '',
+      type: 'expense',
+      transactionName: '',
+      transactionDescription: '',
+      currency: 'HKD',
+      amountMajor: 0,
+      accountId: '',
+      categoryId: '',
+      payeeId: '',
+      tagIds: [],
+      weight: 0,
+      enabled: true,
+    },
+    validate: {
+      name: (val) => (!val.trim() ? '請輸入範本名稱' : null),
+    },
+  })
 
   const openCreate = () => {
     setEditing(null)
-    setName('')
-    setType('expense')
-    setTransactionName('')
-    setTransactionDescription('')
-    setCurrency(favCurrencies[0] ?? 'HKD')
-    setAmountMajor(0)
-    setAccountId('')
-    setCategoryId('')
-    setPayeeId('')
-    setTagIds([])
-    setWeight(0)
-    setEnabled(true)
+    form.setValues({
+      name: '',
+      type: 'expense',
+      transactionName: '',
+      transactionDescription: '',
+      currency: favCurrencies[0] ?? 'HKD',
+      amountMajor: 0,
+      accountId: '',
+      categoryId: '',
+      payeeId: '',
+      tagIds: [],
+      weight: 0,
+      enabled: true,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
   const openEdit = (tpl: Template) => {
     const cur = tpl.currency || favCurrencies[0] || 'HKD'
     setEditing(tpl)
-    setName(tpl.name)
-    setType(tpl.type)
-    setTransactionName(tpl.transactionName || '')
-    setTransactionDescription(tpl.transactionDescription || '')
-    setCurrency(cur)
-    setAmountMajor(fromMinorUnits(tpl.amount, cur))
-    setAccountId(tpl.accountId || '')
-    setCategoryId(tpl.categoryId || '')
-    setPayeeId(tpl.payeeId || '')
-    setTagIds(tpl.tagIds ?? [])
-    setWeight(tpl.weight)
-    setEnabled(tpl.enabled)
+    form.setValues({
+      name: tpl.name,
+      type: tpl.type,
+      transactionName: tpl.transactionName || '',
+      transactionDescription: tpl.transactionDescription || '',
+      currency: cur,
+      amountMajor: fromMinorUnits(tpl.amount, cur),
+      accountId: tpl.accountId || '',
+      categoryId: tpl.categoryId || '',
+      payeeId: tpl.payeeId || '',
+      tagIds: tpl.tagIds ?? [],
+      weight: tpl.weight,
+      enabled: tpl.enabled,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) return
-
+  const handleSubmit = async (values: typeof form.values) => {
     const numAmount =
-      typeof amountMajor === 'number' ? amountMajor : Number(amountMajor) || 0
+      typeof values.amountMajor === 'number'
+        ? values.amountMajor
+        : Number(values.amountMajor) || 0
 
     try {
       const input = {
-        name: name.trim(),
-        type,
-        transactionName: transactionName.trim(),
-        transactionDescription: transactionDescription.trim(),
-        currency: currency.trim().toUpperCase(),
-        amount: toMinorUnits(Math.max(0, numAmount), currency),
-        accountId,
-        categoryId,
-        payeeId,
-        tagIds,
-        weight: typeof weight === 'number' ? Math.round(weight) : Number(weight) || 0,
-        enabled,
+        name: values.name.trim(),
+        type: values.type,
+        transactionName: values.transactionName.trim(),
+        transactionDescription: values.transactionDescription.trim(),
+        currency: values.currency.trim().toUpperCase(),
+        amount: toMinorUnits(Math.max(0, numAmount), values.currency),
+        accountId: values.accountId,
+        categoryId: values.categoryId,
+        payeeId: values.payeeId,
+        tagIds: values.tagIds,
+        weight:
+          typeof values.weight === 'number'
+            ? Math.round(values.weight)
+            : Number(values.weight) || 0,
+        enabled: values.enabled,
       }
       if (editing) {
         await updateTemplate.mutateAsync({ id: editing.id, input })
@@ -936,17 +984,18 @@ function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
         centered
         size="md"
       >
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={form.onSubmit(handleSubmit)}>
           <Stack gap="sm">
             <TextInput
               label="範本名稱"
               required
-              value={name}
-              onChange={(e) => setName(e.currentTarget.value)}
+              {...form.getInputProps('name')}
             />
             <SegmentedControl
-              value={type}
-              onChange={(val) => setType(val as TransactionType)}
+              value={form.values.type}
+              onChange={(val) =>
+                form.setFieldValue('type', val as TransactionType)
+              }
               data={[
                 { label: '支出', value: 'expense' },
                 { label: '收入', value: 'income' },
@@ -957,21 +1006,19 @@ function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
                 label="幣別"
                 searchable
                 data={currencyOptions}
-                value={currency}
-                onChange={(val) => val && setCurrency(val)}
+                {...form.getInputProps('currency')}
+                onChange={(val) => val && form.setFieldValue('currency', val)}
               />
               <NumberInput
                 label="預設金額"
                 min={0}
-                decimalScale={getCurrencyExponent(currency)}
-                value={amountMajor}
-                onChange={setAmountMajor}
+                decimalScale={getCurrencyExponent(form.values.currency)}
+                {...form.getInputProps('amountMajor')}
               />
             </Group>
             <TextInput
               label="預設交易名稱"
-              value={transactionName}
-              onChange={(e) => setTransactionName(e.currentTarget.value)}
+              {...form.getInputProps('transactionName')}
             />
             <Group grow>
               <Select
@@ -983,8 +1030,9 @@ function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
                   value: a.id,
                   label: `${a.name} (${a.currency})`,
                 }))}
-                value={accountId || null}
-                onChange={(val) => setAccountId(val ?? '')}
+                {...form.getInputProps('accountId')}
+                value={form.values.accountId || null}
+                onChange={(val) => form.setFieldValue('accountId', val ?? '')}
               />
               <Select
                 label="預設分類"
@@ -995,8 +1043,9 @@ function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
                   value: c.id,
                   label: c.name,
                 }))}
-                value={categoryId || null}
-                onChange={(val) => setCategoryId(val ?? '')}
+                {...form.getInputProps('categoryId')}
+                value={form.values.categoryId || null}
+                onChange={(val) => form.setFieldValue('categoryId', val ?? '')}
               />
             </Group>
             <Select
@@ -1008,8 +1057,9 @@ function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
                 value: p.id,
                 label: p.name,
               }))}
-              value={payeeId || null}
-              onChange={(val) => setPayeeId(val ?? '')}
+              {...form.getInputProps('payeeId')}
+              value={form.values.payeeId || null}
+              onChange={(val) => form.setFieldValue('payeeId', val ?? '')}
             />
             <MultiSelect
               label="預設標籤"
@@ -1017,25 +1067,21 @@ function TemplatesTab({ favCurrencies }: { favCurrencies: string[] }) {
               searchable
               clearable
               data={tags.map((t) => ({ value: t.id, label: t.name }))}
-              value={tagIds}
-              onChange={setTagIds}
+              {...form.getInputProps('tagIds')}
             />
             <NumberInput
               label="排序權重"
               allowDecimal={false}
-              value={weight}
-              onChange={setWeight}
+              {...form.getInputProps('weight')}
             />
             <Textarea
               label="預設備註"
               rows={2}
-              value={transactionDescription}
-              onChange={(e) => setTransactionDescription(e.currentTarget.value)}
+              {...form.getInputProps('transactionDescription')}
             />
             <Switch
               label="啟用此範本"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.currentTarget.checked)}
+              {...form.getInputProps('enabled', { type: 'checkbox' })}
             />
             <Group justify="flex-end" mt="xs">
               <Button variant="default" onClick={() => setModalOpen(false)}>
@@ -1092,76 +1138,97 @@ function BudgetsTab({ favCurrencies }: { favCurrencies: string[] }) {
   const [editing, setEditing] = useState<Budget | null>(null)
   const [deleting, setDeleting] = useState<Budget | null>(null)
 
-  const [name, setName] = useState('')
-  const [currency, setCurrency] = useState('HKD')
-  const [amountMajor, setAmountMajor] = useState<number | string>('')
-  const [period, setPeriod] = useState<BudgetPeriod>('monthly')
-  const [startDate, setStartDate] = useState<string>(
-    dayjs().startOf('month').format('YYYY-MM-DD'),
-  )
-  const [categoryIds, setCategoryIds] = useState<string[]>([])
-  const [accountIds, setAccountIds] = useState<string[]>([])
-  const [tagIds, setTagIds] = useState<string[]>([])
-  const [payeeIds, setPayeeIds] = useState<string[]>([])
-  const [enabled, setEnabled] = useState(true)
+  const form = useForm<{
+    name: string
+    currency: string
+    amountMajor: number | string
+    period: BudgetPeriod
+    startDate: string
+    categoryIds: string[]
+    accountIds: string[]
+    tagIds: string[]
+    payeeIds: string[]
+    enabled: boolean
+  }>({
+    initialValues: {
+      name: '',
+      currency: 'HKD',
+      amountMajor: '',
+      period: 'monthly',
+      startDate: dayjs().startOf('month').format('YYYY-MM-DD'),
+      categoryIds: [],
+      accountIds: [],
+      tagIds: [],
+      payeeIds: [],
+      enabled: true,
+    },
+    validate: {
+      name: (val) => (!val.trim() ? '請輸入預算名稱' : null),
+      amountMajor: (val) => {
+        const num = typeof val === 'number' ? val : Number(val) || 0
+        return num <= 0 ? '預算金額必須大於 0' : null
+      },
+      startDate: (val) => (!val ? '請選擇起始日期' : null),
+    },
+  })
 
   const openCreate = () => {
     setEditing(null)
-    setName('')
-    setCurrency(favCurrencies[0] ?? 'HKD')
-    setAmountMajor('')
-    setPeriod('monthly')
-    setStartDate(dayjs().startOf('month').format('YYYY-MM-DD'))
-    setCategoryIds([])
-    setAccountIds([])
-    setTagIds([])
-    setPayeeIds([])
-    setEnabled(true)
+    form.setValues({
+      name: '',
+      currency: favCurrencies[0] ?? 'HKD',
+      amountMajor: '',
+      period: 'monthly',
+      startDate: dayjs().startOf('month').format('YYYY-MM-DD'),
+      categoryIds: [],
+      accountIds: [],
+      tagIds: [],
+      payeeIds: [],
+      enabled: true,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
   const openEdit = (b: Budget) => {
     const cur = b.currency || 'HKD'
     setEditing(b)
-    setName(b.name)
-    setCurrency(cur)
-    setAmountMajor(fromMinorUnits(b.amount, cur))
-    setPeriod(b.period)
-    setStartDate(
-      b.startDate
+    form.setValues({
+      name: b.name,
+      currency: cur,
+      amountMajor: fromMinorUnits(b.amount, cur),
+      period: b.period,
+      startDate: b.startDate
         ? dayjs(b.startDate).format('YYYY-MM-DD')
         : dayjs().startOf('month').format('YYYY-MM-DD'),
-    )
-    setCategoryIds(b.categoryIds ?? [])
-    setAccountIds(b.accountIds ?? [])
-    setTagIds(b.tagIds ?? [])
-    setPayeeIds(b.payeeIds ?? [])
-    setEnabled(b.enabled)
+      categoryIds: b.categoryIds ?? [],
+      accountIds: b.accountIds ?? [],
+      tagIds: b.tagIds ?? [],
+      payeeIds: b.payeeIds ?? [],
+      enabled: b.enabled,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim() || !startDate) return
+  const handleSubmit = async (values: typeof form.values) => {
     const numAmount =
-      typeof amountMajor === 'number' ? amountMajor : Number(amountMajor) || 0
-    if (numAmount <= 0) {
-      notifications.show({ message: '預算金額必須大於 0', color: 'red' })
-      return
-    }
+      typeof values.amountMajor === 'number'
+        ? values.amountMajor
+        : Number(values.amountMajor) || 0
 
     try {
       const input = {
-        name: name.trim(),
-        currency: currency.trim().toUpperCase(),
-        amount: toMinorUnits(numAmount, currency),
-        period,
-        startDate: new Date(`${startDate}T00:00:00.000Z`).toISOString(),
-        categoryIds,
-        accountIds,
-        tagIds,
-        payeeIds,
-        enabled,
+        name: values.name.trim(),
+        currency: values.currency.trim().toUpperCase(),
+        amount: toMinorUnits(numAmount, values.currency),
+        period: values.period,
+        startDate: new Date(`${values.startDate}T00:00:00.000Z`).toISOString(),
+        categoryIds: values.categoryIds,
+        accountIds: values.accountIds,
+        tagIds: values.tagIds,
+        payeeIds: values.payeeIds,
+        enabled: values.enabled,
       }
       if (editing) {
         await updateBudget.mutateAsync({ id: editing.id, input })
@@ -1277,13 +1344,12 @@ function BudgetsTab({ favCurrencies }: { favCurrencies: string[] }) {
         centered
         size="md"
       >
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={form.onSubmit(handleSubmit)}>
           <Stack gap="sm">
             <TextInput
               label="預算名稱"
               required
-              value={name}
-              onChange={(e) => setName(e.currentTarget.value)}
+              {...form.getInputProps('name')}
             />
             <Group grow>
               <Select
@@ -1291,16 +1357,15 @@ function BudgetsTab({ favCurrencies }: { favCurrencies: string[] }) {
                 required
                 searchable
                 data={currencyOptions}
-                value={currency}
-                onChange={(val) => val && setCurrency(val)}
+                {...form.getInputProps('currency')}
+                onChange={(val) => val && form.setFieldValue('currency', val)}
               />
               <NumberInput
                 label="預算金額"
                 required
                 min={0}
-                decimalScale={getCurrencyExponent(currency)}
-                value={amountMajor}
-                onChange={setAmountMajor}
+                decimalScale={getCurrencyExponent(form.values.currency)}
+                {...form.getInputProps('amountMajor')}
               />
             </Group>
             <Group grow>
@@ -1312,16 +1377,22 @@ function BudgetsTab({ favCurrencies }: { favCurrencies: string[] }) {
                   { value: 'monthly', label: '每月' },
                   { value: 'yearly', label: '每年' },
                 ]}
-                value={period}
-                onChange={(val) => val && setPeriod(val as BudgetPeriod)}
+                {...form.getInputProps('period')}
+                onChange={(val) =>
+                  val && form.setFieldValue('period', val as BudgetPeriod)
+                }
               />
               <DatePickerInput
                 label="起始日期"
                 required
                 valueFormat="YYYY-MM-DD"
-                value={startDate || null}
+                {...form.getInputProps('startDate')}
+                value={form.values.startDate || null}
                 onChange={(val) =>
-                  setStartDate(val ? dayjs(val).format('YYYY-MM-DD') : '')
+                  form.setFieldValue(
+                    'startDate',
+                    val ? dayjs(val).format('YYYY-MM-DD') : '',
+                  )
                 }
               />
             </Group>
@@ -1330,8 +1401,7 @@ function BudgetsTab({ favCurrencies }: { favCurrencies: string[] }) {
               searchable
               clearable
               data={categories.map((c) => ({ value: c.id, label: c.name }))}
-              value={categoryIds}
-              onChange={setCategoryIds}
+              {...form.getInputProps('categoryIds')}
             />
             <MultiSelect
               label="限定帳戶（留空表示全部）"
@@ -1341,29 +1411,25 @@ function BudgetsTab({ favCurrencies }: { favCurrencies: string[] }) {
                 value: a.id,
                 label: `${a.name} (${a.currency})`,
               }))}
-              value={accountIds}
-              onChange={setAccountIds}
+              {...form.getInputProps('accountIds')}
             />
             <MultiSelect
               label="限定標籤（留空表示全部）"
               searchable
               clearable
               data={tags.map((t) => ({ value: t.id, label: t.name }))}
-              value={tagIds}
-              onChange={setTagIds}
+              {...form.getInputProps('tagIds')}
             />
             <MultiSelect
               label="限定收款人（留空表示全部）"
               searchable
               clearable
               data={payees.map((p) => ({ value: p.id, label: p.name }))}
-              value={payeeIds}
-              onChange={setPayeeIds}
+              {...form.getInputProps('payeeIds')}
             />
             <Switch
               label="啟用此預算"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.currentTarget.checked)}
+              {...form.getInputProps('enabled', { type: 'checkbox' })}
             />
             <Group justify="flex-end" mt="xs">
               <Button variant="default" onClick={() => setModalOpen(false)}>
@@ -1406,35 +1472,45 @@ function TagsTab() {
   const [editing, setEditing] = useState<Tag | null>(null)
   const [deleting, setDeleting] = useState<Tag | null>(null)
 
-  const [name, setName] = useState('')
-  const [color, setColor] = useState('#7950f2')
-  const [enabled, setEnabled] = useState(true)
+  const form = useForm({
+    initialValues: {
+      name: '',
+      color: '#7950f2',
+      enabled: true,
+    },
+    validate: {
+      name: (val) => (!val.trim() ? '請輸入標籤名稱' : null),
+    },
+  })
 
   const openCreate = () => {
     setEditing(null)
-    setName('')
-    setColor('#7950f2')
-    setEnabled(true)
+    form.setValues({
+      name: '',
+      color: '#7950f2',
+      enabled: true,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
   const openEdit = (tag: Tag) => {
     setEditing(tag)
-    setName(tag.name)
-    setColor(tag.color || '#7950f2')
-    setEnabled(tag.enabled)
+    form.setValues({
+      name: tag.name,
+      color: tag.color || '#7950f2',
+      enabled: tag.enabled,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) return
-
+  const handleSubmit = async (values: typeof form.values) => {
     try {
       const input = {
-        name: name.trim(),
-        color: color.trim(),
-        enabled,
+        name: values.name.trim(),
+        color: values.color.trim(),
+        enabled: values.enabled,
       }
       if (editing) {
         await updateTag.mutateAsync({ id: editing.id, input })
@@ -1535,24 +1611,21 @@ function TagsTab() {
         title={editing ? '編輯標籤' : '新增標籤'}
         centered
       >
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={form.onSubmit(handleSubmit)}>
           <Stack gap="sm">
             <TextInput
               label="標籤名稱"
               required
-              value={name}
-              onChange={(e) => setName(e.currentTarget.value)}
+              {...form.getInputProps('name')}
             />
             <ColorInput
               label="顏色"
               swatches={COLOR_SWATCHES}
-              value={color}
-              onChange={setColor}
+              {...form.getInputProps('color')}
             />
             <Switch
               label="啟用此標籤"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.currentTarget.checked)}
+              {...form.getInputProps('enabled', { type: 'checkbox' })}
             />
             <Group justify="flex-end" mt="xs">
               <Button variant="default" onClick={() => setModalOpen(false)}>
@@ -1595,35 +1668,45 @@ function PayeesTab() {
   const [editing, setEditing] = useState<Payee | null>(null)
   const [deleting, setDeleting] = useState<Payee | null>(null)
 
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [enabled, setEnabled] = useState(true)
+  const form = useForm({
+    initialValues: {
+      name: '',
+      description: '',
+      enabled: true,
+    },
+    validate: {
+      name: (val) => (!val.trim() ? '請輸入收款人名稱' : null),
+    },
+  })
 
   const openCreate = () => {
     setEditing(null)
-    setName('')
-    setDescription('')
-    setEnabled(true)
+    form.setValues({
+      name: '',
+      description: '',
+      enabled: true,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
   const openEdit = (payee: Payee) => {
     setEditing(payee)
-    setName(payee.name)
-    setDescription(payee.description || '')
-    setEnabled(payee.enabled)
+    form.setValues({
+      name: payee.name,
+      description: payee.description || '',
+      enabled: payee.enabled,
+    })
+    form.clearErrors()
     setModalOpen(true)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) return
-
+  const handleSubmit = async (values: typeof form.values) => {
     try {
       const input = {
-        name: name.trim(),
-        description: description.trim(),
-        enabled,
+        name: values.name.trim(),
+        description: values.description.trim(),
+        enabled: values.enabled,
       }
       if (editing) {
         await updatePayee.mutateAsync({ id: editing.id, input })
@@ -1726,24 +1809,21 @@ function PayeesTab() {
         title={editing ? '編輯收款人' : '新增收款人'}
         centered
       >
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={form.onSubmit(handleSubmit)}>
           <Stack gap="sm">
             <TextInput
               label="收款人名稱"
               required
-              value={name}
-              onChange={(e) => setName(e.currentTarget.value)}
+              {...form.getInputProps('name')}
             />
             <Textarea
               label="備註（選填）"
               rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.currentTarget.value)}
+              {...form.getInputProps('description')}
             />
             <Switch
               label="啟用此收款人"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.currentTarget.checked)}
+              {...form.getInputProps('enabled', { type: 'checkbox' })}
             />
             <Group justify="flex-end" mt="xs">
               <Button variant="default" onClick={() => setModalOpen(false)}>

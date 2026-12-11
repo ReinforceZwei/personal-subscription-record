@@ -4,6 +4,7 @@ import {
   Alert,
   Anchor,
   Badge,
+  Box,
   Button,
   Combobox,
   FileInput,
@@ -24,6 +25,7 @@ import {
   useCombobox,
 } from '@mantine/core'
 import { DateTimePicker } from '@mantine/dates'
+import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import {
   IconArrowBackUp,
@@ -290,36 +292,6 @@ function TransactionForm({
     ],
   )
 
-  const [mode, setMode] = useState<TransactionMode>(defaults.mode)
-  const [amountMajor, setAmountMajor] = useState<number | string>(
-    defaults.amountMajor,
-  )
-  const [currency, setCurrency] = useState(defaults.currency)
-  const [accountId, setAccountId] = useState(defaults.accountId)
-  const [toAccountId, setToAccountId] = useState(
-    () =>
-      defaults.toAccountId ||
-      (enabledAccounts.find((a) => a.id !== defaults.accountId)?.id ?? ''),
-  )
-  const [accountAmountMajor, setAccountAmountMajor] = useState<number | string>(
-    defaults.accountAmountMajor,
-  )
-  const [toAccountAmountMajor, setToAccountAmountMajor] = useState<
-    number | string
-  >(defaults.toAccountAmountMajor)
-  const [categoryId, setCategoryId] = useState(defaults.categoryId)
-  const [payeeId, setPayeeId] = useState(defaults.payeeId)
-  const [tagIds, setTagIds] = useState<string[]>(defaults.tagIds)
-  const [date, setDate] = useState<Date | string | null>(() =>
-    editingTransaction?.date ? new Date(editingTransaction.date) : new Date(),
-  )
-  const [name, setName] = useState(defaults.name)
-  const [description, setDescription] = useState(defaults.description)
-  const [attachments, setAttachments] = useState<File[]>([])
-  const [removedAttachments, setRemovedAttachments] = useState<string[]>([])
-  const [calcTarget, setCalcTarget] = useState<CalcTarget>(null)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-
   const selectableAccounts = useMemo(() => {
     if (!editingTransaction?.accountId) return enabledAccounts
     const hasCurrent = enabledAccounts.some(
@@ -332,26 +304,111 @@ function TransactionForm({
     return current ? [current, ...enabledAccounts] : enabledAccounts
   }, [enabledAccounts, allAccounts, editingTransaction])
 
+  const form = useForm<{
+    mode: TransactionMode
+    amountMajor: number | string
+    currency: string
+    accountId: string
+    toAccountId: string
+    accountAmountMajor: number | string
+    toAccountAmountMajor: number | string
+    categoryId: string
+    payeeId: string
+    tagIds: string[]
+    date: Date | string | null
+    name: string
+    description: string
+    attachments: File[]
+    removedAttachments: string[]
+  }>({
+    initialValues: {
+      mode: defaults.mode,
+      amountMajor: defaults.amountMajor,
+      currency: defaults.currency,
+      accountId: defaults.accountId,
+      toAccountId:
+        defaults.toAccountId ||
+        (enabledAccounts.find((a) => a.id !== defaults.accountId)?.id ?? ''),
+      accountAmountMajor: defaults.accountAmountMajor,
+      toAccountAmountMajor: defaults.toAccountAmountMajor,
+      categoryId: defaults.categoryId,
+      payeeId: defaults.payeeId,
+      tagIds: defaults.tagIds,
+      date: editingTransaction?.date
+        ? new Date(editingTransaction.date)
+        : new Date(),
+      name: defaults.name,
+      description: defaults.description,
+      attachments: [],
+      removedAttachments: [],
+    },
+    validate: {
+      amountMajor: (val) => {
+        const num = typeof val === 'number' ? val : Number(val) || 0
+        return num <= 0 ? '請輸入大於 0 的金額' : null
+      },
+      accountId: (val) => (!val ? '請選擇帳戶' : null),
+      accountAmountMajor: (val, values) => {
+        const acc = selectableAccounts.find((a) => a.id === values.accountId)
+        if (!acc || !needsAccountAmount(values.currency, acc.currency)) {
+          return null
+        }
+        const num = typeof val === 'number' ? val : Number(val) || 0
+        return num <= 0 ? `請輸入折算後的 ${acc.currency} 帳戶金額` : null
+      },
+      toAccountId: (val, values) => {
+        if (values.mode !== 'transfer') return null
+        if (!val) return '請選擇轉入帳戶'
+        if (val === values.accountId) return '轉出與轉入帳戶不能相同'
+        return null
+      },
+      toAccountAmountMajor: (val, values) => {
+        if (values.mode !== 'transfer') return null
+        const toAcc = selectableAccounts.find(
+          (a) => a.id === values.toAccountId,
+        )
+        if (!toAcc || !needsAccountAmount(values.currency, toAcc.currency)) {
+          return null
+        }
+        const num = typeof val === 'number' ? val : Number(val) || 0
+        return num <= 0
+          ? `請輸入折算後的 ${toAcc.currency} 轉入帳戶金額`
+          : null
+      },
+      attachments: (val, values) => {
+        const existingRemaining =
+          (editingTransaction?.attachments.length ?? 0) -
+          values.removedAttachments.length
+        return existingRemaining + val.length > 5
+          ? '最多只能保留 5 個附件'
+          : null
+      },
+    },
+  })
+
+  const [calcTarget, setCalcTarget] = useState<CalcTarget>(null)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
   const selectedAccount = useMemo(
-    () => selectableAccounts.find((a) => a.id === accountId),
-    [selectableAccounts, accountId],
+    () => selectableAccounts.find((a) => a.id === form.values.accountId),
+    [selectableAccounts, form.values.accountId],
   )
   const selectedToAccount = useMemo(
-    () => selectableAccounts.find((a) => a.id === toAccountId),
-    [selectableAccounts, toAccountId],
+    () => selectableAccounts.find((a) => a.id === form.values.toAccountId),
+    [selectableAccounts, form.values.toAccountId],
   )
 
   const showFromAccountAmount = needsAccountAmount(
-    currency,
+    form.values.currency,
     selectedAccount?.currency,
   )
   const showToAccountAmount =
-    mode === 'transfer' &&
-    needsAccountAmount(currency, selectedToAccount?.currency)
+    form.values.mode === 'transfer' &&
+    needsAccountAmount(form.values.currency, selectedToAccount?.currency)
 
   const currencyOptions = useMemo(() => {
     const ordered = orderCurrencies(favCurrencies, [
-      currency,
+      form.values.currency,
       selectedAccount?.currency ?? '',
       selectedToAccount?.currency ?? '',
     ])
@@ -361,7 +418,7 @@ function TransactionForm({
     }))
   }, [
     favCurrencies,
-    currency,
+    form.values.currency,
     selectedAccount?.currency,
     selectedToAccount?.currency,
   ])
@@ -394,60 +451,36 @@ function TransactionForm({
   )
 
   const numericAmount =
-    typeof amountMajor === 'number' ? amountMajor : Number(amountMajor) || 0
-  const numericAccountAmount =
-    typeof accountAmountMajor === 'number'
-      ? accountAmountMajor
-      : Number(accountAmountMajor) || 0
-  const numericToAccountAmount =
-    typeof toAccountAmountMajor === 'number'
-      ? toAccountAmountMajor
-      : Number(toAccountAmountMajor) || 0
+    typeof form.values.amountMajor === 'number'
+      ? form.values.amountMajor
+      : Number(form.values.amountMajor) || 0
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async (values: typeof form.values) => {
     setErrorMsg(null)
 
-    if (numericAmount <= 0) {
-      setErrorMsg('請輸入大於 0 的金額')
-      return
-    }
+    const submitAmount =
+      typeof values.amountMajor === 'number'
+        ? values.amountMajor
+        : Number(values.amountMajor) || 0
+    const submitAccountAmount =
+      typeof values.accountAmountMajor === 'number'
+        ? values.accountAmountMajor
+        : Number(values.accountAmountMajor) || 0
+    const submitToAccountAmount =
+      typeof values.toAccountAmountMajor === 'number'
+        ? values.toAccountAmountMajor
+        : Number(values.toAccountAmountMajor) || 0
+
     if (!selectedAccount) {
       setErrorMsg('請選擇帳戶')
       return
     }
-    if (showFromAccountAmount && numericAccountAmount <= 0) {
-      setErrorMsg(`請輸入折算後的 ${selectedAccount.currency} 帳戶金額`)
-      return
-    }
-    if (mode === 'transfer') {
-      if (!selectedToAccount) {
-        setErrorMsg('請選擇轉入帳戶')
-        return
-      }
-      if (selectedToAccount.id === selectedAccount.id) {
-        setErrorMsg('轉出與轉入帳戶不能相同')
-        return
-      }
-      if (showToAccountAmount && numericToAccountAmount <= 0) {
-        setErrorMsg(
-          `請輸入折算後的 ${selectedToAccount.currency} 轉入帳戶金額`,
-        )
-        return
-      }
-    }
-    const existingRemaining =
-      (editingTransaction?.attachments.length ?? 0) - removedAttachments.length
-    if (existingRemaining + attachments.length > 5) {
-      setErrorMsg('最多只能保留 5 個附件')
-      return
-    }
 
     const isoDate =
-      date instanceof Date
-        ? date.toISOString()
-        : date
-          ? new Date(date).toISOString()
+      values.date instanceof Date
+        ? values.date.toISOString()
+        : values.date
+          ? new Date(values.date).toISOString()
           : new Date().toISOString()
 
     try {
@@ -455,21 +488,21 @@ function TransactionForm({
         await updateTransaction.mutateAsync({
           id: editingTransaction.id,
           input: {
-            type: mode === 'income' ? 'income' : 'expense',
-            amountMajor: numericAmount,
-            currency,
+            type: values.mode === 'income' ? 'income' : 'expense',
+            amountMajor: submitAmount,
+            currency: values.currency,
             accountId: selectedAccount.id,
             accountCurrency: selectedAccount.currency,
-            accountAmountMajor: numericAccountAmount,
+            accountAmountMajor: submitAccountAmount,
             date: isoDate,
-            categoryId,
-            payeeId,
-            tagIds,
-            name,
-            description,
+            categoryId: values.categoryId,
+            payeeId: values.payeeId,
+            tagIds: values.tagIds,
+            name: values.name,
+            description: values.description,
           },
-          attachments,
-          removedAttachments,
+          attachments: values.attachments,
+          removedAttachments: values.removedAttachments,
           preserveGroupIds: {
             transferGroupId: editingTransaction.transferGroupId,
             transactionGroupId: editingTransaction.transactionGroupId,
@@ -489,19 +522,19 @@ function TransactionForm({
         await createReimbursement.mutateAsync({
           originalTx: reimbursementFor,
           input: {
-            amountMajor: numericAmount,
-            currency,
+            amountMajor: submitAmount,
+            currency: values.currency,
             accountId: selectedAccount.id,
             accountCurrency: selectedAccount.currency,
-            accountAmountMajor: numericAccountAmount,
+            accountAmountMajor: submitAccountAmount,
             date: isoDate,
-            categoryId,
-            payeeId,
-            tagIds,
-            name,
-            description,
+            categoryId: values.categoryId,
+            payeeId: values.payeeId,
+            tagIds: values.tagIds,
+            name: values.name,
+            description: values.description,
           },
-          attachments,
+          attachments: values.attachments,
         })
         notifications.show({
           title: '已建立還款',
@@ -512,7 +545,7 @@ function TransactionForm({
         return
       }
 
-      if (mode === 'transfer' && selectedToAccount) {
+      if (values.mode === 'transfer' && selectedToAccount) {
         await createTransaction.mutateAsync({
           kind: 'transfer',
           input: {
@@ -520,45 +553,46 @@ function TransactionForm({
             fromAccountCurrency: selectedAccount.currency,
             toAccountId: selectedToAccount.id,
             toAccountCurrency: selectedToAccount.currency,
-            amountMajor: numericAmount,
-            currency,
-            fromAccountAmountMajor: numericAccountAmount,
-            toAccountAmountMajor: numericToAccountAmount,
+            amountMajor: submitAmount,
+            currency: values.currency,
+            fromAccountAmountMajor: submitAccountAmount,
+            toAccountAmountMajor: submitToAccountAmount,
             date: isoDate,
-            categoryId,
-            payeeId,
-            tagIds,
+            categoryId: values.categoryId,
+            payeeId: values.payeeId,
+            tagIds: values.tagIds,
             name:
-              name ||
+              values.name ||
               `轉帳：${selectedAccount.name} → ${selectedToAccount.name}`,
-            description,
+            description: values.description,
           },
-          attachments,
+          attachments: values.attachments,
         })
       } else {
         await createTransaction.mutateAsync({
           kind: 'single',
           input: {
-            type: mode === 'income' ? 'income' : 'expense',
-            amountMajor: numericAmount,
-            currency,
+            type: values.mode === 'income' ? 'income' : 'expense',
+            amountMajor: submitAmount,
+            currency: values.currency,
             accountId: selectedAccount.id,
             accountCurrency: selectedAccount.currency,
-            accountAmountMajor: numericAccountAmount,
+            accountAmountMajor: submitAccountAmount,
             date: isoDate,
-            categoryId,
-            payeeId,
-            tagIds,
-            name,
-            description,
+            categoryId: values.categoryId,
+            payeeId: values.payeeId,
+            tagIds: values.tagIds,
+            name: values.name,
+            description: values.description,
           },
-          attachments,
+          attachments: values.attachments,
         })
       }
 
       notifications.show({
         title: '已儲存',
-        message: mode === 'transfer' ? '已建立轉帳紀錄' : '已建立交易紀錄',
+        message:
+          values.mode === 'transfer' ? '已建立轉帳紀錄' : '已建立交易紀錄',
         color: 'teal',
       })
       onClose()
@@ -585,7 +619,9 @@ function TransactionForm({
     createReimbursement.isPending
 
   const toggleRemoveAttachment = (filename: string) => {
-    setRemovedAttachments((prev) =>
+    const prev = form.values.removedAttachments
+    form.setFieldValue(
+      'removedAttachments',
       prev.includes(filename)
         ? prev.filter((f) => f !== filename)
         : [...prev, filename],
@@ -594,339 +630,353 @@ function TransactionForm({
 
   return (
     <>
-      <form onSubmit={handleSubmit}>
-        <Stack gap="sm">
-          {reimbursementFor && (
-            <Alert
-              variant="light"
-              color="teal"
-              icon={<IconLink size={16} />}
-              title="關聯原始支出"
-            >
-              <Text size="xs">
-                {reimbursementFor.name || '未命名交易'}（
-                {formatCurrency(
-                  reimbursementFor.amount,
-                  reimbursementFor.currency,
-                )}
-                ）
-              </Text>
-            </Alert>
-          )}
-
-          {!isReimbursement && (
-            <SegmentedControl
-              fullWidth
-              value={mode}
-              onChange={(val) => setMode(val as TransactionMode)}
-              data={
-                isEditing
-                  ? [
-                      { label: '支出', value: 'expense' },
-                      { label: '收入', value: 'income' },
-                    ]
-                  : [
-                      { label: '支出', value: 'expense' },
-                      { label: '收入', value: 'income' },
-                      { label: '轉帳', value: 'transfer' },
-                    ]
-              }
-            />
-          )}
-
-          <Group align="flex-end" gap="xs" wrap="nowrap">
-            <Select
-              label="貨幣"
-              data={currencyOptions}
-              value={currency}
-              onChange={(val) => {
-                if (val) setCurrency(val)
-              }}
-              searchable
-              style={{ width: 150 }}
-            />
-            <NumberInput
-              label="金額"
-              placeholder="0.00"
-              required
-              value={amountMajor}
-              onChange={setAmountMajor}
-              min={0}
-              decimalScale={getCurrencyExponent(currency)}
-              leftSection={
-                <Text size="xs" c="dimmed">
-                  {getCurrencyInfo(currency).symbol}
+      <form
+        onSubmit={form.onSubmit(handleSubmit)}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: 'calc(100dvh - 120px)',
+        }}
+      >
+        <Box style={{ flex: 1, overflowY: 'auto', minHeight: 0 }} pr={4}>
+          <Stack gap="sm">
+            {reimbursementFor && (
+              <Alert
+                variant="light"
+                color="teal"
+                icon={<IconLink size={16} />}
+                title="關聯原始支出"
+              >
+                <Text size="xs">
+                  {reimbursementFor.name || '未命名交易'}（
+                  {formatCurrency(
+                    reimbursementFor.amount,
+                    reimbursementFor.currency,
+                  )}
+                  ）
                 </Text>
-              }
-              hideControls
-              style={{ flex: 1 }}
-            />
-          </Group>
+              </Alert>
+            )}
 
-          <Select
-            label={mode === 'transfer' ? '轉出帳戶' : '帳戶'}
-            placeholder="選擇帳戶"
-            required
-            data={accountOptions}
-            value={accountId}
-            onChange={(val) => {
-              const next = val ?? ''
-              setAccountId(next)
-              setAccountAmountMajor('')
-            }}
-            searchable
-          />
+            {!isReimbursement && (
+              <SegmentedControl
+                fullWidth
+                value={form.values.mode}
+                onChange={(val) =>
+                  form.setFieldValue('mode', val as TransactionMode)
+                }
+                data={
+                  isEditing
+                    ? [
+                        { label: '支出', value: 'expense' },
+                        { label: '收入', value: 'income' },
+                      ]
+                    : [
+                        { label: '支出', value: 'expense' },
+                        { label: '收入', value: 'income' },
+                        { label: '轉帳', value: 'transfer' },
+                      ]
+                }
+              />
+            )}
 
-          {showFromAccountAmount && selectedAccount && (
             <Group align="flex-end" gap="xs" wrap="nowrap">
+              <Select
+                label="貨幣"
+                data={currencyOptions}
+                {...form.getInputProps('currency')}
+                onChange={(val) => {
+                  if (val) form.setFieldValue('currency', val)
+                }}
+                searchable
+                style={{ width: 150 }}
+              />
               <NumberInput
-                label={`${mode === 'transfer' ? '轉出' : ''}帳戶折算金額 (${selectedAccount.currency})`}
+                label="金額"
                 placeholder="0.00"
                 required
-                value={accountAmountMajor}
-                onChange={setAccountAmountMajor}
+                data-autofocus
                 min={0}
-                decimalScale={getCurrencyExponent(selectedAccount.currency)}
+                decimalScale={getCurrencyExponent(form.values.currency)}
                 leftSection={
                   <Text size="xs" c="dimmed">
-                    {getCurrencyInfo(selectedAccount.currency).symbol}
+                    {getCurrencyInfo(form.values.currency).symbol}
                   </Text>
                 }
                 hideControls
                 style={{ flex: 1 }}
+                {...form.getInputProps('amountMajor')}
               />
-              <Tooltip label="開啟匯率計算機">
-                <ActionIcon
-                  variant="light"
-                  size={36}
-                  onClick={() => setCalcTarget('from')}
-                  aria-label="開啟匯率計算機"
-                >
-                  <IconCalculator size={18} />
-                </ActionIcon>
-              </Tooltip>
             </Group>
-          )}
 
-          {mode === 'transfer' && (
-            <>
-              <Select
-                label="轉入帳戶"
-                placeholder="選擇轉入帳戶"
-                required
-                data={accountOptions.filter((a) => a.value !== accountId)}
-                value={toAccountId}
-                onChange={(val) => {
-                  setToAccountId(val ?? '')
-                  setToAccountAmountMajor('')
-                }}
-                searchable
-              />
-
-              {showToAccountAmount && selectedToAccount && (
-                <Group align="flex-end" gap="xs" wrap="nowrap">
-                  <NumberInput
-                    label={`轉入帳戶折算金額 (${selectedToAccount.currency})`}
-                    placeholder="0.00"
-                    required
-                    value={toAccountAmountMajor}
-                    onChange={setToAccountAmountMajor}
-                    min={0}
-                    decimalScale={getCurrencyExponent(
-                      selectedToAccount.currency,
-                    )}
-                    leftSection={
-                      <Text size="xs" c="dimmed">
-                        {getCurrencyInfo(selectedToAccount.currency).symbol}
-                      </Text>
-                    }
-                    hideControls
-                    style={{ flex: 1 }}
-                  />
-                  <Tooltip label="開啟匯率計算機">
-                    <ActionIcon
-                      variant="light"
-                      size={36}
-                      onClick={() => setCalcTarget('to')}
-                      aria-label="開啟匯率計算機"
-                    >
-                      <IconCalculator size={18} />
-                    </ActionIcon>
-                  </Tooltip>
-                </Group>
-              )}
-            </>
-          )}
-
-          <Select
-            label="分類"
-            placeholder="選擇分類"
-            data={categoryOptions}
-            value={categoryId || null}
-            onChange={(val) => setCategoryId(val ?? '')}
-            searchable
-            clearable
-          />
-
-          {mode !== 'transfer' && (
-            <PayeeCreatableSelect
-              payees={enabledPayees}
-              value={payeeId}
-              onChange={setPayeeId}
-              onCreate={(payeeName) => createPayee.mutateAsync(payeeName)}
-              creating={createPayee.isPending}
+            <Select
+              label={form.values.mode === 'transfer' ? '轉出帳戶' : '帳戶'}
+              placeholder="選擇帳戶"
+              required
+              data={accountOptions}
+              {...form.getInputProps('accountId')}
+              onChange={(val) => {
+                form.setFieldValue('accountId', val ?? '')
+                form.setFieldValue('accountAmountMajor', '')
+              }}
+              searchable
             />
-          )}
 
-          <MultiSelect
-            label="標籤"
-            placeholder="選擇標籤"
-            data={tagOptions}
-            value={tagIds}
-            onChange={setTagIds}
-            searchable
-            clearable
-          />
-
-          <DateTimePicker
-            label="日期與時間"
-            value={date}
-            onChange={setDate}
-            valueFormat="YYYY-MM-DD HH:mm"
-            required
-          />
-
-          <TextInput
-            label="名稱"
-            placeholder="例如：午餐、交通費"
-            value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
-          />
-
-          <Textarea
-            label="備註"
-            placeholder="選填詳細說明"
-            autosize
-            minRows={2}
-            maxRows={4}
-            value={description}
-            onChange={(e) => setDescription(e.currentTarget.value)}
-          />
-
-          {editingTransaction && existingAttachments.length > 0 && (
-            <Stack gap={6}>
-              <Text size="sm" fw={500}>
-                現有附件
-              </Text>
-              {existingAttachments.map((filename) => {
-                const isRemoved = removedAttachments.includes(filename)
-                const fileUrl = pb.files.getURL(editingTransaction, filename)
-                return (
-                  <Paper
-                    key={filename}
-                    withBorder
-                    p="xs"
-                    radius="sm"
-                    style={{ opacity: isRemoved ? 0.5 : 1 }}
+            {showFromAccountAmount && selectedAccount && (
+              <Group align="flex-end" gap="xs" wrap="nowrap">
+                <NumberInput
+                  label={`${form.values.mode === 'transfer' ? '轉出' : ''}帳戶折算金額 (${selectedAccount.currency})`}
+                  placeholder="0.00"
+                  required
+                  min={0}
+                  decimalScale={getCurrencyExponent(selectedAccount.currency)}
+                  leftSection={
+                    <Text size="xs" c="dimmed">
+                      {getCurrencyInfo(selectedAccount.currency).symbol}
+                    </Text>
+                  }
+                  hideControls
+                  style={{ flex: 1 }}
+                  {...form.getInputProps('accountAmountMajor')}
+                />
+                <Tooltip label="開啟匯率計算機">
+                  <ActionIcon
+                    variant="light"
+                    size={36}
+                    onClick={() => setCalcTarget('from')}
+                    aria-label="開啟匯率計算機"
                   >
-                    <Group justify="space-between" wrap="nowrap" gap="xs">
-                      <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-                        {isImageAttachment(filename) ? (
-                          <Image
-                            src={fileUrl}
-                            alt={filename}
-                            w={36}
-                            h={36}
-                            radius="xs"
-                            fit="cover"
-                          />
-                        ) : (
-                          <IconFileText size={20} />
-                        )}
-                        <Anchor
-                          href={fileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          size="xs"
-                          truncate
-                          td={isRemoved ? 'line-through' : undefined}
-                        >
-                          {filename}{' '}
-                          <IconExternalLink
-                            size={12}
-                            style={{ verticalAlign: 'middle' }}
-                          />
-                        </Anchor>
-                      </Group>
-                      <Group gap={4}>
-                        {isRemoved && (
-                          <Badge size="xs" color="red" variant="light">
-                            將移除
-                          </Badge>
-                        )}
-                        <Tooltip label={isRemoved ? '復原附件' : '移除附件'}>
-                          <ActionIcon
-                            size="sm"
-                            variant="subtle"
-                            color={isRemoved ? 'blue' : 'red'}
-                            onClick={() => toggleRemoveAttachment(filename)}
-                            aria-label={isRemoved ? '復原附件' : '移除附件'}
+                    <IconCalculator size={18} />
+                  </ActionIcon>
+                </Tooltip>
+              </Group>
+            )}
+
+            {form.values.mode === 'transfer' && (
+              <>
+                <Select
+                  label="轉入帳戶"
+                  placeholder="選擇轉入帳戶"
+                  required
+                  data={accountOptions.filter(
+                    (a) => a.value !== form.values.accountId,
+                  )}
+                  {...form.getInputProps('toAccountId')}
+                  onChange={(val) => {
+                    form.setFieldValue('toAccountId', val ?? '')
+                    form.setFieldValue('toAccountAmountMajor', '')
+                  }}
+                  searchable
+                />
+
+                {showToAccountAmount && selectedToAccount && (
+                  <Group align="flex-end" gap="xs" wrap="nowrap">
+                    <NumberInput
+                      label={`轉入帳戶折算金額 (${selectedToAccount.currency})`}
+                      placeholder="0.00"
+                      required
+                      min={0}
+                      decimalScale={getCurrencyExponent(
+                        selectedToAccount.currency,
+                      )}
+                      leftSection={
+                        <Text size="xs" c="dimmed">
+                          {getCurrencyInfo(selectedToAccount.currency).symbol}
+                        </Text>
+                      }
+                      hideControls
+                      style={{ flex: 1 }}
+                      {...form.getInputProps('toAccountAmountMajor')}
+                    />
+                    <Tooltip label="開啟匯率計算機">
+                      <ActionIcon
+                        variant="light"
+                        size={36}
+                        onClick={() => setCalcTarget('to')}
+                        aria-label="開啟匯率計算機"
+                      >
+                        <IconCalculator size={18} />
+                      </ActionIcon>
+                    </Tooltip>
+                  </Group>
+                )}
+              </>
+            )}
+
+            <Select
+              label="分類"
+              placeholder="選擇分類"
+              data={categoryOptions}
+              {...form.getInputProps('categoryId')}
+              value={form.values.categoryId || null}
+              onChange={(val) => form.setFieldValue('categoryId', val ?? '')}
+              searchable
+              clearable
+            />
+
+            {form.values.mode !== 'transfer' && (
+              <PayeeCreatableSelect
+                payees={enabledPayees}
+                value={form.values.payeeId}
+                onChange={(val) => form.setFieldValue('payeeId', val)}
+                onCreate={(payeeName) => createPayee.mutateAsync(payeeName)}
+                creating={createPayee.isPending}
+              />
+            )}
+
+            <MultiSelect
+              label="標籤"
+              placeholder="選擇標籤"
+              data={tagOptions}
+              searchable
+              clearable
+              {...form.getInputProps('tagIds')}
+            />
+
+            <DateTimePicker
+              label="日期與時間"
+              valueFormat="YYYY-MM-DD HH:mm"
+              required
+              {...form.getInputProps('date')}
+            />
+
+            <TextInput
+              label="名稱"
+              placeholder="例如：午餐、交通費"
+              {...form.getInputProps('name')}
+            />
+
+            <Textarea
+              label="備註"
+              placeholder="選填詳細說明"
+              autosize
+              minRows={2}
+              maxRows={4}
+              {...form.getInputProps('description')}
+            />
+
+            {editingTransaction && existingAttachments.length > 0 && (
+              <Stack gap={6}>
+                <Text size="sm" fw={500}>
+                  現有附件
+                </Text>
+                {existingAttachments.map((filename) => {
+                  const isRemoved =
+                    form.values.removedAttachments.includes(filename)
+                  const fileUrl = pb.files.getURL(editingTransaction, filename)
+                  return (
+                    <Paper
+                      key={filename}
+                      withBorder
+                      p="xs"
+                      radius="sm"
+                      style={{ opacity: isRemoved ? 0.5 : 1 }}
+                    >
+                      <Group justify="space-between" wrap="nowrap" gap="xs">
+                        <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+                          {isImageAttachment(filename) ? (
+                            <Image
+                              src={fileUrl}
+                              alt={filename}
+                              w={36}
+                              h={36}
+                              radius="xs"
+                              fit="cover"
+                            />
+                          ) : (
+                            <IconFileText size={20} />
+                          )}
+                          <Anchor
+                            href={fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            size="xs"
+                            truncate
+                            td={isRemoved ? 'line-through' : undefined}
                           >
-                            {isRemoved ? (
-                              <IconArrowBackUp size={15} />
-                            ) : (
-                              <IconTrash size={15} />
-                            )}
-                          </ActionIcon>
-                        </Tooltip>
+                            {filename}{' '}
+                            <IconExternalLink
+                              size={12}
+                              style={{ verticalAlign: 'middle' }}
+                            />
+                          </Anchor>
+                        </Group>
+                        <Group gap={4}>
+                          {isRemoved && (
+                            <Badge size="xs" color="red" variant="light">
+                              將移除
+                            </Badge>
+                          )}
+                          <Tooltip label={isRemoved ? '復原附件' : '移除附件'}>
+                            <ActionIcon
+                              size="sm"
+                              variant="subtle"
+                              color={isRemoved ? 'blue' : 'red'}
+                              onClick={() => toggleRemoveAttachment(filename)}
+                              aria-label={isRemoved ? '復原附件' : '移除附件'}
+                            >
+                              {isRemoved ? (
+                                <IconArrowBackUp size={15} />
+                              ) : (
+                                <IconTrash size={15} />
+                              )}
+                            </ActionIcon>
+                          </Tooltip>
+                        </Group>
                       </Group>
-                    </Group>
-                  </Paper>
-                )
-              })}
-            </Stack>
-          )}
+                    </Paper>
+                  )
+                })}
+              </Stack>
+            )}
 
-          <FileInput
-            label={editingTransaction ? '新增附件' : '附件'}
-            placeholder="選擇圖片或 PDF（最多 5 個）"
-            multiple
-            clearable
-            leftSection={<IconPaperclip size={16} />}
-            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
-            value={attachments}
-            onChange={setAttachments}
-          />
+            <FileInput
+              label={editingTransaction ? '新增附件' : '附件'}
+              placeholder="選擇圖片或 PDF（最多 5 個）"
+              multiple
+              clearable
+              leftSection={<IconPaperclip size={16} />}
+              accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+              {...form.getInputProps('attachments')}
+            />
 
-          {errorMsg && (
-            <Text c="red" size="sm">
-              {errorMsg}
-            </Text>
-          )}
+            {errorMsg && (
+              <Text c="red" size="sm">
+                {errorMsg}
+              </Text>
+            )}
+          </Stack>
+        </Box>
 
-          <Group justify="flex-end" mt="xs">
-            <Button variant="default" onClick={onClose}>
-              取消
-            </Button>
-            <Button type="submit" loading={isSubmitting}>
-              儲存
-            </Button>
-          </Group>
-        </Stack>
+        <Group
+          justify="flex-end"
+          pt="sm"
+          mt="sm"
+          style={{
+            flexShrink: 0,
+            borderTop: '1px solid var(--mantine-color-default-border)',
+          }}
+        >
+          <Button variant="default" onClick={onClose}>
+            取消
+          </Button>
+          <Button type="submit" loading={isSubmitting}>
+            儲存
+          </Button>
+        </Group>
       </form>
 
       <CurrencyCalculatorModal
         opened={calcTarget !== null}
         onClose={() => setCalcTarget(null)}
-        initialFromCurrency={currency}
+        initialFromCurrency={form.values.currency}
         initialToCurrency={calcToCurrency}
         initialAmount={numericAmount > 0 ? numericAmount : undefined}
         onApply={(converted) => {
-          if (calcTarget === 'to') {
-            setToAccountAmountMajor(converted)
-          } else {
-            setAccountAmountMajor(converted)
-          }
+          form.setFieldValue(
+            calcTarget === 'to' ? 'toAccountAmountMajor' : 'accountAmountMajor',
+            converted,
+          )
         }}
       />
     </>
