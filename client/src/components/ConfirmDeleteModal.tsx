@@ -4,6 +4,7 @@ export interface ConfirmDeleteModalProps {
   opened: boolean
   title: string
   message: string
+  warning?: string
   loading: boolean
   onClose: () => void
   onConfirm: () => Promise<void> | void
@@ -16,6 +17,7 @@ export function ConfirmDeleteModal({
   opened,
   title,
   message,
+  warning,
   loading,
   onClose,
   onConfirm,
@@ -24,6 +26,11 @@ export function ConfirmDeleteModal({
     <Modal opened={opened} onClose={onClose} title={title} centered size="sm">
       <Stack gap="md">
         <Text size="sm">{message}</Text>
+        {warning && (
+          <Text size="xs" c="orange">
+            {warning}
+          </Text>
+        )}
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={loading}>
             取消
