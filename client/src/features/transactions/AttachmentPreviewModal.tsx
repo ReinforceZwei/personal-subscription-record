@@ -10,11 +10,8 @@ import {
   Text,
 } from '@mantine/core'
 import { IconExternalLink, IconFileText } from '@tabler/icons-react'
+import { isImageFile } from '@/lib/files'
 import { pb, type Transaction } from '@/lib/pocketbase'
-
-function isImageFile(filename: string): boolean {
-  return /\.(jpe?g|png|webp|gif)$/i.test(filename)
-}
 
 export interface AttachmentPreviewModalProps {
   transaction: Transaction | null
